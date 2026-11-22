@@ -1,0 +1,50 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0d11">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="{% static 'landing/branding/favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'landing/branding/favicon-32.png' %}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'landing/branding/apple-touch-icon.png' %}">
+  <title>{{ title }} | AlphaMinds</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800;900&display=swap">
+  <link rel="stylesheet" href="{% static 'landing/css/main.css' %}">
+  <link rel="stylesheet" href="{% static 'landing/css/overrides.css' %}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="/" aria-label="AlphaMinds home">
+        <picture>
+          <source type="image/webp" srcset="{% static 'landing/branding/logo-horizontal-dark-header.webp' %}">
+          <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208">
+        </picture>
+      </a>
+    </div>
+  </header>
+
+  <main class="legal">
+    <div class="container">
+      <h1>{{ title }}</h1>
+      <p class="legal-intro">{{ intro }}</p>
+      <p class="legal-note">This page is a placeholder. The full text will be published here before launch.</p>
+      <p><a class="legal-back" href="/">← Back to AlphaMinds</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <nav class="footer-links" aria-label="Footer">
+          <a href="mailto:hello@thealphaminds.com">Contact</a>
+          <a href="/privacy/">Privacy Policy</a>
+          <a href="/terms/">Terms</a>
+        </nav>
+        <p class="footer-copy">© 2026 AlphaMinds</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

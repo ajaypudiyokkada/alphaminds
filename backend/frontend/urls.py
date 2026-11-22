@@ -22,6 +22,8 @@ urlpatterns = [
         views.protocol_metric_definition_partial,
         name="protocol_metric_partial",
     ),
+    path("privacy/", views.privacy_page_view, name="privacy"),
+    path("terms/", views.terms_page_view, name="terms"),
     path("contact/", views.contact_page_view, name="contact_page"),
     path("contact/form/", views.contact_form_partial, name="contact_form_partial"),
     path("contact/submit/", views.submit_contact_form, name="contact_submit"),
