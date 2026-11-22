@@ -112,10 +112,12 @@ class AssessmentSessionDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(MetricValueSerializer(many=True))
     def get_metric_values(self, obj):
-        from assessments.models import ATHLETE_VISIBLE_STATUSES
-        if obj.status not in ATHLETE_VISIBLE_STATUSES:
+        from core.choices import AssessmentSessionStatusChoices
+        # Same rule as the web: an athlete sees the values only once the session is published.
+        # Completed-but-unpublished sessions are listed, without values.
+        if obj.status != AssessmentSessionStatusChoices.PUBLISHED:
             return []
-        qs = obj.metric_values.select_related("metric_definition").order_by("sequence_no", "id")
+        qs = obj.metric_values.filter(is_active=True).select_related("metric_definition").order_by("sequence_no", "id")
         return MetricValueSerializer(qs, many=True).data
 
     class Meta:

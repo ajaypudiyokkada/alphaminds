@@ -1,6 +1,8 @@
-{% extends "frontend/base.html" %}
+{% extends "portal/base.html" %}
 
 {% block title %}Review &amp; Publish | AlphaMinds{% endblock %}
+{% block page_title %}Review &amp; publish{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span><a href="{% url 'frontend:staff_athlete_detail' session.athlete.id %}">{{ session.athlete.full_name }}</a><span aria-hidden="true">/</span><span>Review &amp; publish</span>{% endblock %}
 
 {% block content %}
 <div class="min-h-screen bg-am-bg text-white">

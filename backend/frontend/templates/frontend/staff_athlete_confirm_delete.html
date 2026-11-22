@@ -1,6 +1,8 @@
-{% extends "frontend/base.html" %}
+{% extends "portal/base.html" %}
 
 {% block title %}Delete Athlete | AlphaMinds{% endblock %}
+{% block page_title %}Delete athlete{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span><a href="{% url 'frontend:staff_athlete_detail' athlete.id %}">{{ athlete.full_name }}</a><span aria-hidden="true">/</span><span>Delete</span>{% endblock %}
 
 {% block content %}
 <div class="min-h-screen bg-am-bg text-white">

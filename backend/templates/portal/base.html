@@ -1,0 +1,126 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0d11">
+  <title>{% block title %}Portal | AlphaMinds{% endblock %}</title>
+  <link rel="icon" href="{% static 'landing/branding/favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'landing/branding/favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{% static 'landing/branding/favicon-16.png' %}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'landing/branding/apple-touch-icon.png' %}">
+  <link rel="stylesheet" href="{% static 'portal/css/portal.css' %}">
+  <script src="{% static 'portal/js/htmx.min.js' %}" defer></script>
+  <script src="{% static 'portal/js/portal.js' %}" defer></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="portal-body portal-light">
+  <a class="skip-link" href="#portal-main">Skip to content</a>
+
+  <div class="portal-shell">
+    <!-- Sidebar (fixed on desktop, drawer on tablet) -->
+    <aside id="portal-sidebar" class="portal-sidebar" aria-label="Main menu">
+      <div class="portal-sidebar__head">
+        <a href="{% url 'frontend:role_router' %}" aria-label="AlphaMinds dashboard">
+          <picture>
+            <source type="image/webp" srcset="{% static 'landing/branding/logo-horizontal-dark-header.webp' %}">
+            <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208" decoding="async">
+          </picture>
+        </a>
+        <button type="button" class="portal-sidebar__close" data-portal-close aria-label="Close menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <nav class="portal-nav" aria-label="Main">
+        {% for item in portal_menu %}
+          <a href="{{ item.url }}" class="portal-nav__item{% if item.active %} is-active{% endif %}"{% if item.active %} aria-current="page"{% endif %}>
+            {{ item.icon }}<span>{{ item.label }}</span>{% if item.coming_soon %}<em>Soon</em>{% endif %}
+          </a>
+        {% endfor %}
+      </nav>
+      <div class="portal-sidebar__foot">AlphaMinds portal</div>
+    </aside>
+    <div class="portal-backdrop" data-portal-close></div>
+
+    <div class="portal-main">
+      <header class="portal-topbar">
+        <button type="button" class="portal-menu-btn" data-portal-open aria-controls="portal-sidebar" aria-expanded="false" aria-label="Open menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+
+        <div class="portal-heading">
+          <nav class="portal-crumbs" aria-label="Breadcrumb">
+            {% block breadcrumbs %}{% endblock %}
+          </nav>
+          <div class="portal-title">{% block page_title %}{% endblock %}</div>
+        </div>
+
+        {% if portal_scope_all %}
+          <div class="portal-scope" title="You can see every centre">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+            All centres
+          </div>
+        {% elif portal_centre_switcher %}
+          {# Only rendered for a user who belongs to more than one centre. #}
+          <label class="portal-scope"><span class="sr-only">Centre</span>
+            <select aria-label="Centre">{% for c in portal_centres %}<option>{{ c }}</option>{% endfor %}</select>
+          </label>
+        {% endif %}
+
+        <details class="portal-user">
+          <summary aria-label="Account menu">
+            <span class="portal-avatar" aria-hidden="true">{{ portal_user_initials }}</span>
+            <span class="portal-user__name"><strong>{{ portal_user_name }}</strong><span>{{ portal_role_label }}</span></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="portal-user__panel">
+            <div class="portal-user__who">
+              <strong>{{ portal_user_name }}</strong>
+              <span>{{ portal_role_label }}</span>
+              <span>{{ portal_centre_label }}</span>
+            </div>
+            <a class="portal-user__link" href="{% url 'password_change' %}">Change password</a>
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="portal-user__link portal-user__link--danger">Log out</button>
+            </form>
+          </div>
+        </details>
+      </header>
+
+      <main id="portal-main" class="portal-content" tabindex="-1">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+
+    <!-- Mobile bottom tab bar -->
+    <nav class="portal-tabbar" aria-label="Quick navigation">
+      {% for item in portal_tabs %}
+        <a href="{{ item.url }}" class="portal-tab{% if item.active %} is-active{% endif %}"{% if item.active %} aria-current="page"{% endif %}>
+          {{ item.icon }}<span>{{ item.label }}</span>
+        </a>
+      {% endfor %}
+      <button type="button" class="portal-tab{% if portal_more_active %} is-active{% endif %}" data-sheet-open aria-haspopup="dialog" aria-expanded="false" aria-controls="portal-sheet">
+        {{ portal_more_icon }}<span>More</span>
+      </button>
+    </nav>
+    <div id="portal-sheet" class="portal-sheet" role="dialog" aria-modal="true" aria-label="More menu">
+      <div class="portal-sheet__scrim" data-sheet-close></div>
+      <div class="portal-sheet__panel">
+        <div class="portal-sheet__grip" aria-hidden="true"></div>
+        <nav class="portal-nav" style="padding:4px 0" aria-label="More">
+          {% for item in portal_more %}
+            <a href="{{ item.url }}" class="portal-nav__item{% if item.active %} is-active{% endif %}"{% if item.active %} aria-current="page"{% endif %}>
+              {{ item.icon }}<span>{{ item.label }}</span>{% if item.coming_soon %}<em>Soon</em>{% endif %}
+            </a>
+          {% endfor %}
+        </nav>
+        <button type="button" class="portal-copy" style="width:100%;margin-top:8px" data-sheet-close>Close</button>
+      </div>
+    </div>
+  </div>
+
+  {% include "portal/_toasts.html" %}
+  {% include "portal/_credentials_modal.html" %}
+</body>
+</html>

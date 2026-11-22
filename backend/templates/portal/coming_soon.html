@@ -1,0 +1,20 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ item_label }} | AlphaMinds{% endblock %}
+{% block page_title %}{{ item_label }}{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span><span>{{ item_label }}</span>{% endblock %}
+
+{% block content %}
+<div class="rounded-3xl border border-am-border bg-am-surface p-8 text-center sm:p-12">
+  <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl am-gradient-bg text-white">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+  </div>
+  <div class="mt-5 text-xs uppercase tracking-[0.18em] text-am-cyan">Coming soon</div>
+  <h1 class="mt-2 text-3xl font-semibold">{{ item_label }}</h1>
+  <p class="mx-auto mt-3 max-w-md text-sm text-zinc-400">{{ blurb }} This page is being built; until then you can use the dashboard.</p>
+  <div class="mt-8 flex flex-wrap justify-center gap-3">
+    {% for label, url in shortcuts %}
+      <a href="{{ url }}" class="rounded-xl {% if forloop.first %}am-gradient-bg text-white{% else %}border border-am-border text-zinc-200 hover:bg-am-alt{% endif %} px-5 py-3 text-sm font-semibold transition">{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

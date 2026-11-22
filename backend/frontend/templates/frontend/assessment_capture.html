@@ -1,6 +1,8 @@
-{% extends "frontend/base.html" %}
+{% extends "portal/base.html" %}
 
 {% block title %}Capture Metrics | AlphaMinds{% endblock %}
+{% block page_title %}Capture metrics{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span><a href="{% url 'frontend:staff_athlete_detail' session.athlete.id %}">{{ session.athlete.full_name }}</a><span aria-hidden="true">/</span><span>Capture</span>{% endblock %}
 
 {% block content %}
 <div class="min-h-screen bg-am-bg text-white">
@@ -39,7 +41,7 @@
       <div class="grid gap-5 md:grid-cols-2">
         {% for field in form %}
           <div class="rounded-2xl border border-am-border bg-am-alt/60 p-4">
-            <label class="mb-2 block text-sm font-medium text-zinc-200">{{ field.label }}</label>
+            <label for="{{ field.id_for_label }}" class="mb-2 block text-sm font-medium text-zinc-200">{{ field.label }}</label>
             {{ field }}
             {% if field.help_text %}
               <div class="mt-2 text-xs text-zinc-500">{{ field.help_text }}</div>

@@ -1,8 +1,10 @@
-{% extends "frontend/base.html" %}
+{% extends "portal/base.html" %}
 
 {% block title %}
   {% if athlete %}Edit Athlete{% else %}Create Athlete{% endif %} | AlphaMinds
 {% endblock %}
+{% block page_title %}{% if athlete %}Edit athlete{% else %}Create athlete{% endif %}{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span>{% if athlete %}<a href="{% url 'frontend:staff_athlete_detail' athlete.id %}">{{ athlete.full_name }}</a><span aria-hidden="true">/</span><span>Edit</span>{% else %}<span>Create athlete</span>{% endif %}{% endblock %}
 
 {% block content %}
 <div class="min-h-screen bg-am-bg text-white">
@@ -31,12 +33,12 @@
 
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.first_name.label }}</label>
+            <label for="{{ form.first_name.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.first_name.label }}</label>
             {{ form.first_name }}
             {% if form.first_name.errors %}<div class="mt-2 text-sm text-red-300">{{ form.first_name.errors }}</div>{% endif %}
           </div>
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.last_name.label }}</label>
+            <label for="{{ form.last_name.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.last_name.label }}</label>
             {{ form.last_name }}
             {% if form.last_name.errors %}<div class="mt-2 text-sm text-red-300">{{ form.last_name.errors }}</div>{% endif %}
           </div>
@@ -44,7 +46,7 @@
 
         {% if form.middle_name %}
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.middle_name.label }}</label>
+            <label for="{{ form.middle_name.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.middle_name.label }}</label>
             {{ form.middle_name }}
             {% if form.middle_name.errors %}<div class="mt-2 text-sm text-red-300">{{ form.middle_name.errors }}</div>{% endif %}
           </div>
@@ -52,12 +54,12 @@
 
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.email.label }}</label>
+            <label for="{{ form.email.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.email.label }}</label>
             {{ form.email }}
             {% if form.email.errors %}<div class="mt-2 text-sm text-red-300">{{ form.email.errors }}</div>{% endif %}
           </div>
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.phone.label }}</label>
+            <label for="{{ form.phone.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.phone.label }}</label>
             {{ form.phone }}
             {% if form.phone.errors %}<div class="mt-2 text-sm text-red-300">{{ form.phone.errors }}</div>{% endif %}
           </div>
@@ -65,25 +67,25 @@
 
         <div class="grid gap-4 md:grid-cols-3">
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.date_of_birth.label }}</label>
+            <label for="{{ form.date_of_birth.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.date_of_birth.label }}</label>
             {{ form.date_of_birth }}
             {% if form.date_of_birth.errors %}<div class="mt-2 text-sm text-red-300">{{ form.date_of_birth.errors }}</div>{% endif %}
           </div>
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.gender.label }}</label>
+            <label for="{{ form.gender.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.gender.label }}</label>
             {{ form.gender }}
             {% if form.gender.errors %}<div class="mt-2 text-sm text-red-300">{{ form.gender.errors }}</div>{% endif %}
           </div>
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.dominant_hand.label }}</label>
+            <label for="{{ form.dominant_hand.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.dominant_hand.label }}</label>
             {{ form.dominant_hand }}
             {% if form.dominant_hand.errors %}<div class="mt-2 text-sm text-red-300">{{ form.dominant_hand.errors }}</div>{% endif %}
           </div>
         </div>
 
-        {% if form.center %}
+        {% if form.fields.center %}
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.center.label }}</label>
+            <label for="{{ form.center.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.center.label }}</label>
             {{ form.center }}
             {% if form.center.errors %}<div class="mt-2 text-sm text-red-300">{{ form.center.errors }}</div>{% endif %}
           </div>
@@ -91,19 +93,19 @@
 
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.sport.label }}</label>
+            <label for="{{ form.sport.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.sport.label }}</label>
             {{ form.sport }}
             {% if form.sport.errors %}<div class="mt-2 text-sm text-red-300">{{ form.sport.errors }}</div>{% endif %}
           </div>
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.start_date.label }}</label>
+            <label for="{{ form.start_date.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.start_date.label }}</label>
             {{ form.start_date }}
             {% if form.start_date.errors %}<div class="mt-2 text-sm text-red-300">{{ form.start_date.errors }}</div>{% endif %}
           </div>
         </div>
 
         <div>
-          <label class="mb-2 block text-sm text-zinc-300">{{ form.notes.label }}</label>
+          <label for="{{ form.notes.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.notes.label }}</label>
           {{ form.notes }}
           {% if form.notes.errors %}<div class="mt-2 text-sm text-red-300">{{ form.notes.errors }}</div>{% endif %}
         </div>

@@ -5,3 +5,4 @@ __pycache__
 *.pyc
 backup
 .gitstaticfiles
+frontend/tailwind/node_modules

@@ -1,0 +1,12 @@
+{
+  "name": "alphaminds-portal-css",
+  "private": true,
+  "description": "Builds core/static/portal/css/portal.css. The built file is committed, so deploys and Docker need no Node.",
+  "scripts": {
+    "build": "tailwindcss -c tailwind.config.js -i input.css -o ../../core/static/portal/css/portal.css --minify",
+    "watch": "tailwindcss -c tailwind.config.js -i input.css -o ../../core/static/portal/css/portal.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}
