@@ -175,6 +175,8 @@ cd /srv/alphaminds && git pull
 docker compose --env-file backend/.env up -d --build      # rebuilds, re-collects static, migrates
 ```
 
+Notes for portal releases: the compiled stylesheet (`backend/core/static/portal/css/portal.css`) and HTMX are committed, so the server needs **no Node**. A release may include a database migration; it runs automatically when the backend container starts. See `backend/frontend/tailwind/README.md` for rebuilding the CSS after template changes.
+
 ## Operations
 
 ```bash

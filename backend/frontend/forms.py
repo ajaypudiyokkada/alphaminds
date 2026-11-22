@@ -415,7 +415,10 @@ class AcademyLeadInquiryForm(TailwindFormMixin, forms.ModelForm):
     
 class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
     sport = forms.ModelChoiceField(queryset=Sport.objects.none())
-    start_date = forms.DateField(initial=timezone.now().date())
+    start_date = forms.DateField(
+        initial=timezone.now().date,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
 
     class Meta:
         model = Athlete
@@ -432,6 +435,8 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
         ]
         widgets = {
             "notes": forms.Textarea(attrs={"rows": 3}),
+            "date_of_birth": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "phone": forms.TextInput(attrs={"type": "tel", "autocomplete": "tel"}),
         }
 
     def __init__(self, *args, center=None, sport_queryset=None, **kwargs):
@@ -441,15 +446,36 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
         if center is None:
             # a superuser has no fixed centre, so must choose which centre the athlete belongs to
             self.fields["center"] = forms.ModelChoiceField(queryset=Center.objects.filter(is_active=True).order_by("name"))
+        if self.instance.pk:
+            current = self._current_enrollment()
+            if current is not None:
+                self.initial.setdefault("sport", current.sport_id)
+                self.initial.setdefault("start_date", current.start_date)
         self.apply_tailwind_classes()
+
+    def _current_enrollment(self):
+        qs = AthleteEnrollment.objects.filter(athlete=self.instance, is_active=True)
+        if self.center is not None:
+            qs = qs.filter(center=self.center)
+        return qs.select_related("sport").order_by("-start_date", "-id").first()
 
     def save(self, commit=True):
         with transaction.atomic():
+            is_new = self.instance.pk is None
             athlete = super().save(commit=True)
 
             sport = self.cleaned_data["sport"]
             start_date = self.cleaned_data["start_date"]
             center = self.center or self.cleaned_data["center"]
+
+            if not is_new:
+                # Editing: only add an enrolment when the sport or centre actually changed and there is
+                # no active enrolment for that combination yet. Saving unchanged details creates nothing.
+                already = AthleteEnrollment.objects.filter(
+                    athlete=athlete, center=center, sport=sport, is_active=True
+                ).exists()
+                if already:
+                    return athlete
 
             AthleteSport.objects.get_or_create(
                 athlete=athlete,

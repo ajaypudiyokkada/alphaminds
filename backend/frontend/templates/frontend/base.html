@@ -11,100 +11,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="{% static 'landing/branding/apple-touch-icon.png' %}">
   <link rel="manifest" href="{% static 'landing/branding/site.webmanifest' %}">
   <meta name="theme-color" content="#0c0d11">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            am: {
-              bg: '#0c0d11',
-              surface: '#13141c',
-              alt: '#1a1b25',
-              border: '#1e2030',
-              cyan: '#06c8d4',
-              indigo: '#6366f1',
-              violet: '#8b2fc9',
-              muted: '#8a8b9e',
-              dim: '#4a4b5e',
-            }
-          }
-        }
-      }
-    }
-  </script>
-  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
-  <style>
-    .am-gradient-bar { background: linear-gradient(90deg, #06c8d4, #6366f1, #8b2fc9); }
-    .am-gradient-bg  { background: linear-gradient(135deg, #06c8d4, #6366f1, #8b2fc9); }
-    .am-gradient-text {
-      background: linear-gradient(90deg, #06c8d4, #6366f1, #8b2fc9);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    .am-glow { box-shadow: 0 0 40px rgba(6,200,212,0.12), 0 0 80px rgba(99,102,241,0.06); }
-
-    /* ── Global form input styling (dark theme) ── */
-    input[type="text"],
-    input[type="password"],
-    input[type="email"],
-    input[type="url"],
-    input[type="number"],
-    input[type="tel"],
-    input[type="search"],
-    input[type="date"],
-    input[type="datetime-local"],
-    input[type="time"],
-    textarea,
-    select {
-      background-color: #1a1b25;
-      color: #e0e1ec;
-      border: 1px solid #1e2030;
-      border-radius: 0.75rem;
-      padding: 0.625rem 1rem;
-    }
-    input:focus,
-    textarea:focus,
-    select:focus {
-      border-color: #06c8d4;
-      outline: none;
-      box-shadow: 0 0 0 2px rgba(6,200,212,0.15);
-    }
-    input::placeholder,
-    textarea::placeholder {
-      color: #4a4b5e;
-    }
-    /* Browser autofill override */
-    input:-webkit-autofill,
-    input:-webkit-autofill:hover,
-    input:-webkit-autofill:focus {
-      -webkit-text-fill-color: #e0e1ec;
-      -webkit-box-shadow: 0 0 0px 1000px #1a1b25 inset;
-      border-color: #1e2030;
-      transition: background-color 5000s ease-in-out 0s;
-    }
-    /* Select dropdown arrow */
-    select {
-      -webkit-appearance: none;
-      appearance: none;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238a8b9e' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right 0.75rem center;
-      padding-right: 2.5rem;
-    }
-    /* Django form error lists */
-    .errorlist {
-      color: #ef4444;
-      font-size: 0.8rem;
-      list-style: none;
-      padding: 0;
-      margin: 0.25rem 0 0;
-    }
-    .errorlist li {
-      padding: 0.25rem 0;
-    }
-  </style>
+  <link rel="stylesheet" href="{% static 'portal/css/portal.css' %}">
+  <script src="{% static 'portal/js/htmx.min.js' %}" defer></script>
+  <script src="{% static 'portal/js/portal.js' %}" defer></script>
 </head>
 <body class="min-h-screen bg-am-bg text-white overflow-x-hidden">
   <header class="border-b border-am-border bg-am-bg/90 sticky top-0 z-40 backdrop-blur-sm">
@@ -133,15 +42,7 @@
     </div>
   </header>
 
-  {% if messages %}
-    <div class="max-w-5xl mx-auto px-4 pt-4 space-y-2">
-      {% for message in messages %}
-        <div class="rounded-xl border border-am-border bg-am-surface px-4 py-3 text-sm">
-          {{ message }}
-        </div>
-      {% endfor %}
-    </div>
-  {% endif %}
+  {% include "portal/_toasts.html" %}
 
   <main>
     {% block content %}{% endblock %}

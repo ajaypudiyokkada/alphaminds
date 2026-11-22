@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import transaction
 from django.http import Http404, HttpResponse
@@ -586,6 +587,7 @@ def assessment_session_create_view(request):
         session.source = SourceTypeChoices.MANUAL
         session.full_clean()
         session.save()
+        messages.success(request, "Assessment booked.")
         return redirect("frontend:staff_home")
 
     return render(request, "frontend/assessment_book.html", {
@@ -902,12 +904,14 @@ def staff_athlete_create_view(request):
     if request.method == "POST" and form.is_valid():
         athlete = form.save()
         generated_password = getattr(athlete, "generated_password", None)
+        messages.success(request, f"Athlete {athlete.full_name} created.")
         if generated_password:
-            messages.success(
-                request,
-                f"Login created for {athlete.full_name}. Username: {athlete.user.username} / "
-                f"temporary password: {generated_password} (shown once, not stored; share it securely).",
-            )
+            # Shown once, in a modal with Copy buttons, on the next page (see frontend.portal.portal()).
+            request.session["portal_new_credentials"] = {
+                "name": athlete.full_name,
+                "username": athlete.user.username,
+                "password": generated_password,
+            }
         return redirect("frontend:staff_home")
 
     return render(request, "frontend/staff_athlete_form.html", {"form": form})
@@ -943,6 +947,7 @@ def staff_athlete_update_view(request, athlete_id):
 
     if request.method == "POST" and form.is_valid():
         form.save()
+        messages.success(request, "Athlete details saved.")
         return redirect("frontend:staff_athlete_detail", athlete_id=athlete.id)
 
     return render(request, "frontend/staff_athlete_form.html", {
@@ -958,6 +963,7 @@ def staff_athlete_delete_view(request, athlete_id):
     if request.method == "POST":
         athlete.is_active = False
         athlete.save(update_fields=["is_active", "updated_at"])
+        messages.success(request, f"{athlete.full_name} was deactivated. Their history is kept.")
         return redirect("frontend:staff_home")
 
     return render(request, "frontend/staff_athlete_confirm_delete.html", {
@@ -1036,6 +1042,7 @@ def assessment_results_view(request, session_id):
         "recent_sessions": recent,
         "metrics_visible": bool(grouped),
         "staff_view": True,
+        "base_template": "portal/base.html",
         "can_edit_metrics": session.status != AssessmentSessionStatusChoices.PUBLISHED or request.user.is_superuser,
     })
 
@@ -1146,6 +1153,26 @@ def assessment_mark_complete_view(request, session_id):
         if notes:
             session.notes = notes
         session.save(update_fields=["status", "notes", "updated_at"])
+        messages.success(request, "Assessment marked complete. You can capture its metrics now.")
         return redirect("frontend:staff_athlete_detail", athlete_id=session.athlete_id)
 
     return render(request, "frontend/assessment_mark_complete.html", {"session": session})
+
+
+@login_required
+@staff_view_required
+def portal_coming_soon_view(request, slug):
+    """Placeholder for a menu item whose page is not built yet. Access follows the MENU role map."""
+    from .portal import can_see, menu_item
+
+    item = menu_item(slug)
+    if item is None or item["url_name"] is not None:
+        raise Http404("Unknown menu item.")
+    if not can_see(request.user, slug):
+        raise PermissionDenied("Your role cannot open this section.")
+    shortcuts = [(label, reverse(url_name)) for label, url_name in item.get("shortcuts", [])]
+    return render(request, "portal/coming_soon.html", {
+        "item_label": item["label"],
+        "blurb": item.get("blurb", ""),
+        "shortcuts": shortcuts,
+    })

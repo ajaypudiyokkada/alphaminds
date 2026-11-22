@@ -1,6 +1,8 @@
-{% extends "frontend/base.html" %}
+{% extends "portal/base.html" %}
 
 {% block title %}Book Assessment | AlphaMinds{% endblock %}
+{% block page_title %}Book assessment{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span><span>Book assessment</span>{% endblock %}
 
 {% block content %}
 <div class="min-h-screen bg-am-bg text-white">
@@ -27,7 +29,7 @@
 
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.athlete.label }}</label>
+            <label for="{{ form.athlete.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.athlete.label }}</label>
             <select
               name="{{ form.athlete.html_name }}"
               id="{{ form.athlete.id_for_label }}"
@@ -63,7 +65,7 @@
 
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <label class="mb-2 block text-sm text-zinc-300">{{ form.assessed_on.label }}</label>
+            <label for="{{ form.assessed_on.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.assessed_on.label }}</label>
             {{ form.assessed_on }}
             {% if form.assessed_on.errors %}
               <div class="mt-2 text-sm text-red-300">{{ form.assessed_on.errors }}</div>
@@ -72,7 +74,7 @@
         </div>
 
         <div>
-          <label class="mb-2 block text-sm text-zinc-300">{{ form.notes.label }}</label>
+          <label for="{{ form.notes.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.notes.label }}</label>
           {{ form.notes }}
           {% if form.notes.errors %}
             <div class="mt-2 text-sm text-red-300">{{ form.notes.errors }}</div>

@@ -9,6 +9,7 @@ urlpatterns = [
     path("dashboard/", views.role_router_view, name="role_router"),
     path("athlete/home/", views.athlete_home_view, name="athlete_home"),
     path("staff/home/", views.staff_home_view, name="staff_home"),
+    path("staff/coming-soon/<slug:slug>/", views.portal_coming_soon_view, name="portal_coming_soon"),
     path("staff/athletes/create/", views.staff_athlete_create_view, name="staff_athlete_create"),
     path("staff/athletes/<int:athlete_id>/", views.staff_athlete_detail_view, name="staff_athlete_detail"),
     path("staff/athletes/<int:athlete_id>/edit/", views.staff_athlete_update_view, name="staff_athlete_update"),

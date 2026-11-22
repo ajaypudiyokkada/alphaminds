@@ -1,0 +1,22 @@
+{% extends error_base_template|default:"frontend/base.html" %}
+{% block title %}Page not found | AlphaMinds{% endblock %}
+{% block page_title %}Page not found{% endblock %}
+{% block breadcrumbs %}<span>404</span>{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-xl px-4 py-12">
+  <div class="rounded-3xl border border-am-border bg-am-surface p-8 text-center">
+    <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">404 &middot; Not found</div>
+    <h1 class="mt-3 text-3xl font-semibold">We can&rsquo;t find that page</h1>
+    <p class="mt-3 text-sm text-zinc-400">The link may be out of date, or the record may have been removed or belongs to another centre.</p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      {% if request.user.is_authenticated %}
+        <a href="{% url 'frontend:role_router' %}" class="rounded-xl am-gradient-bg px-5 py-3 font-semibold text-white transition hover:opacity-90">Back to my dashboard</a>
+      {% else %}
+        <a href="{% url 'login' %}" class="rounded-xl am-gradient-bg px-5 py-3 font-semibold text-white transition hover:opacity-90">Sign in</a>
+      {% endif %}
+      <a href="{% url 'frontend:home' %}" class="rounded-xl border border-am-border px-5 py-3 text-zinc-200 transition hover:bg-am-alt">Go to the home page</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
