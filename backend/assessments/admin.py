@@ -5,7 +5,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 
 from .forms import AssessmentMetricValueAdminForm, AssessmentSessionAdminForm
-from .models import AssessmentMetricValue, AssessmentSession
+from .models import AssessmentMetricValue, AssessmentSession, MetricChangeLog
 
 
 class AssessmentMetricValueInline(admin.TabularInline):
@@ -355,3 +355,22 @@ class AssessmentMetricValueAdmin(admin.ModelAdmin):
 
     class Media:
         js = ("assessments/js/assessment_metric_value_inline.js",)
+
+
+@admin.register(MetricChangeLog)
+class MetricChangeLogAdmin(admin.ModelAdmin):
+    """Read-only audit trail of captured-metric edits."""
+
+    list_display = ("changed_at", "assessment_session", "metric_definition", "action", "old_value", "new_value", "changed_by", "session_status")
+    list_filter = ("action", "session_status")
+    date_hierarchy = "changed_at"
+    search_fields = ("metric_definition__name", "changed_by__username")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

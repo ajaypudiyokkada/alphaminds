@@ -86,26 +86,7 @@
                     {{ session.status }}
                   </span>
 
-                  {% if session.status == "booked" %}
-                    <a href="{% url 'frontend:assessment_mark_complete' session.id %}"
-                       class="rounded-lg am-gradient-bg px-3 py-2 text-sm font-medium text-white hover:bg-am-cyan">
-                      Mark Complete
-                    </a>
-                  {% elif session.status == "completed" %}
-                    <a href="{% url 'frontend:assessment_capture' session.id %}"
-                       class="rounded-lg border border-am-border px-3 py-2 text-sm text-zinc-200 hover:bg-am-alt">
-                      Capture Metrics
-                    </a>
-                    <a href="{% url 'frontend:assessment_publish' session.id %}"
-                       class="rounded-lg bg-green-500 px-3 py-2 text-sm font-medium text-white hover:bg-green-400">
-                      Publish
-                    </a>
-                  {% elif session.status == "published" %}
-                    <a href="{% url 'frontend:athlete_session_detail' session.id %}"
-                       class="rounded-lg border border-am-border px-3 py-2 text-sm text-zinc-200 hover:bg-am-alt">
-                      View Published
-                    </a>
-                  {% endif %}
+                  {% include "frontend/partials/session_action.html" with show_publish_hint=True %}
                 </div>
               </div>
             </div>

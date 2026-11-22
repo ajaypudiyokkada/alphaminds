@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -177,3 +178,51 @@ class AssessmentMetricValue(TimeStampedActiveModel):
 
     def __str__(self) -> str:
         return f"{self.metric_definition} = {self.display_value}"
+
+
+class MetricChangeLog(models.Model):
+    """Who changed which captured metric value, when, and from what to what.
+
+    Written by the staff capture screen on every create / update / clear.
+    Rows are never edited or deleted by the app (the admin shows them read-only).
+    """
+
+    ACTION_CREATED = "created"
+    ACTION_UPDATED = "updated"
+    ACTION_CLEARED = "cleared"
+    ACTION_CHOICES = [
+        (ACTION_CREATED, "Created"),
+        (ACTION_UPDATED, "Updated"),
+        (ACTION_CLEARED, "Cleared"),
+    ]
+
+    assessment_session = models.ForeignKey(
+        "assessments.AssessmentSession",
+        on_delete=models.CASCADE,
+        related_name="metric_change_logs",
+    )
+    metric_definition = models.ForeignKey(
+        "kpis.MetricDefinition",
+        on_delete=models.PROTECT,
+        related_name="change_logs",
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    changed_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    action = models.CharField(max_length=10, choices=ACTION_CHOICES)
+    old_value = models.CharField(max_length=255, blank=True)
+    new_value = models.CharField(max_length=255, blank=True)
+    session_status = models.CharField(max_length=30, blank=True, help_text="Session status at the time of the change.")
+
+    class Meta:
+        db_table = "assessment_metric_change_log"
+        ordering = ["-changed_at", "-id"]
+        indexes = [models.Index(fields=["assessment_session", "changed_at"], name="assess_mcl_sess_time_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.metric_definition}: {self.old_value or '∅'} → {self.new_value or '∅'}"

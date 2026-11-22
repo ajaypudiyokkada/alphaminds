@@ -24,3 +24,7 @@ staticfiles/
 
 # local design review screenshots
 backend/design/screenshots/
+
+# Private keys / certificates (never commit)
+backend/*key*
+*.pem
