@@ -81,6 +81,14 @@
           </div>
         </div>
 
+        {% if form.center %}
+          <div>
+            <label class="mb-2 block text-sm text-zinc-300">{{ form.center.label }}</label>
+            {{ form.center }}
+            {% if form.center.errors %}<div class="mt-2 text-sm text-red-300">{{ form.center.errors }}</div>{% endif %}
+          </div>
+        {% endif %}
+
         <div class="grid gap-4 md:grid-cols-2">
           <div>
             <label class="mb-2 block text-sm text-zinc-300">{{ form.sport.label }}</label>

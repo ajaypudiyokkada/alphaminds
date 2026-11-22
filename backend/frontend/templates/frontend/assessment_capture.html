@@ -17,6 +17,16 @@
       </div>
     </div>
 
+    {% if is_published %}
+      <div class="mt-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+        <strong>This assessment is published.</strong> Changes go live to the athlete immediately and every change is logged with your name.
+      </div>
+    {% elif has_saved_values %}
+      <div class="mt-4 rounded-2xl border border-am-border bg-am-alt/60 px-4 py-3 text-sm text-zinc-300">
+        Saved values are shown below. Only fields you change are updated; a value is removed only if you clear its field.
+      </div>
+    {% endif %}
+
     <form method="post" class="mt-6 rounded-3xl border border-am-border bg-am-surface p-6">
       {% csrf_token %}
 
@@ -43,7 +53,7 @@
 
       <div class="mt-8 flex flex-wrap gap-3">
         <button type="submit"
-                class="rounded-xl am-gradient-bg px-5 py-3 font-semibold text-white transition hover:bg-am-cyan">
+                class="rounded-xl am-gradient-bg px-5 py-3 font-semibold text-white transition hover:opacity-90">
           Save Metrics
         </button>
         <a href="{% url 'frontend:staff_athlete_detail' session.athlete.id %}"
@@ -52,6 +62,23 @@
         </a>
       </div>
     </form>
+
+    {% if change_log %}
+      <div class="mt-6 rounded-3xl border border-am-border bg-am-surface p-6">
+        <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Recent changes</div>
+        <ul class="mt-4 space-y-2 text-sm text-zinc-300">
+          {% for entry in change_log %}
+            <li class="rounded-xl border border-am-border bg-am-alt/60 px-4 py-2">
+              <span class="text-zinc-500">{{ entry.changed_at|date:"d M Y, h:i A" }}</span>
+              &middot; {{ entry.changed_by.username|default:"unknown" }}
+              &middot; {{ entry.metric_definition.label|default:entry.metric_definition.name }}:
+              <span class="text-zinc-500">{{ entry.old_value|default:"(empty)" }}</span> &rarr; {{ entry.new_value|default:"(empty)" }}
+              <span class="text-xs text-zinc-500">({{ entry.action }}{% if entry.session_status == "published" %}, published{% endif %})</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

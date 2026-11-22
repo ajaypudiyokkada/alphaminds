@@ -1,0 +1,39 @@
+{# One correct next action per session status. Needs: session (annotated with metric_count), now. Optional: show_publish_hint #}
+{% if session.status == "booked" %}
+  {% if session.assessed_on > now %}
+    <span class="cursor-not-allowed rounded-lg border border-am-border px-3 py-2 text-sm font-medium text-zinc-500"
+          aria-disabled="true"
+          title="Available from {{ session.assessed_on|date:'d M Y, h:i A' }}. The assessment cannot be completed before its scheduled time.">
+      Mark Complete
+    </span>
+  {% else %}
+    <a href="{% url 'frontend:assessment_mark_complete' session.id %}"
+       class="rounded-lg am-gradient-bg px-3 py-2 text-sm font-medium text-white hover:opacity-90">
+      Mark Complete
+    </a>
+  {% endif %}
+{% elif session.status == "completed" %}
+  {% if session.metric_count %}
+    <a href="{% url 'frontend:assessment_publish' session.id %}"
+       class="rounded-lg bg-green-500 px-3 py-2 text-sm font-medium text-white hover:bg-green-400">
+      Review &amp; Publish
+    </a>
+  {% else %}
+    <a href="{% url 'frontend:assessment_capture' session.id %}"
+       class="rounded-lg am-gradient-bg px-3 py-2 text-sm font-medium text-white hover:opacity-90">
+      Capture
+    </a>
+    {% if show_publish_hint %}
+      <span class="cursor-not-allowed rounded-lg border border-am-border px-3 py-2 text-sm font-medium text-zinc-500"
+            aria-disabled="true"
+            title="Nothing to publish yet. Capture the metrics first.">
+        Publish
+      </span>
+    {% endif %}
+  {% endif %}
+{% elif session.status == "published" %}
+  <a href="{% url 'frontend:assessment_results' session.id %}"
+     class="rounded-lg border border-am-border px-3 py-2 text-sm text-zinc-200 hover:bg-am-alt">
+    View
+  </a>
+{% endif %}

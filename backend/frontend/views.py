@@ -5,9 +5,9 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from functools import wraps
 from django.utils import timezone
@@ -39,13 +39,29 @@ from core.choices import AssessmentSessionStatusChoices, SourceTypeChoices
 from .forms import AssessmentSessionCreateForm, DynamicMetricValueForm, StaffAthleteCreateForm
 
 def staff_view_required(view_func):
+    """Staff of an active centre, or a superuser (who sees every centre)."""
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
-        staff_profile = getattr(request.user, "staff_profile", None)
-        if not request.user.is_authenticated or not staff_profile or not staff_profile.is_active:
+        user = request.user
+        staff_profile = getattr(user, "staff_profile", None)
+        allowed = user.is_authenticated and (
+            user.is_superuser or (staff_profile is not None and staff_profile.is_active)
+        )
+        if not allowed:
             raise PermissionDenied("Staff access required.")
         return view_func(request, *args, **kwargs)
     return _wrapped
+
+
+def athlete_view_required(view_func):
+    """Athlete accounts only. Anyone else who is logged in gets the styled 403, not the login page."""
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not user_is_athlete_role(request.user):
+            raise PermissionDenied("This page is for athlete accounts.")
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
 
 def _get_staff_center(user):
     staff_profile = getattr(user, "staff_profile", None)
@@ -54,7 +70,26 @@ def _get_staff_center(user):
     return staff_profile.center
 
 
+def _form_center(user, athlete=None):
+    """Centre a staff form writes to. Staff: their own. Superuser: the athlete's current
+    centre when editing, otherwise None (the form then asks which centre)."""
+    if not user.is_superuser:
+        return _get_staff_center(user)
+    if athlete is not None:
+        enrollment = (
+            athlete.enrollments.filter(is_active=True)
+            .select_related("center")
+            .order_by("-start_date", "-id")
+            .first()
+        )
+        if enrollment:
+            return enrollment.center
+    return None
+
+
 def _staff_athlete_qs(user):
+    if user.is_superuser:
+        return Athlete.objects.filter(is_active=True)
     center = _get_staff_center(user)
     return Athlete.objects.filter(
         enrollments__center=center,
@@ -64,10 +99,26 @@ def _staff_athlete_qs(user):
 
 
 def _staff_session_qs(user):
+    if user.is_superuser:
+        return AssessmentSession.objects.filter(is_active=True)
     center = _get_staff_center(user)
     return AssessmentSession.objects.filter(
         center=center,
         is_active=True,
+    )
+
+
+def _staff_enrollment_qs(user):
+    qs = AthleteEnrollment.objects.filter(is_active=True, athlete__is_active=True)
+    if not user.is_superuser:
+        qs = qs.filter(center=_get_staff_center(user))
+    return qs.select_related("athlete", "center", "sport").order_by("-start_date", "-id")
+
+
+def _with_metric_count(qs):
+    """Annotate sessions with the number of active captured metric values."""
+    return qs.annotate(
+        metric_count=Count("metric_values", filter=Q(metric_values__is_active=True), distinct=True)
     )
 
 
@@ -113,6 +164,9 @@ def _metric_sort_key(value):
 @login_required
 def role_router_view(request):
     user = request.user
+
+    if user.is_superuser:
+        return redirect("frontend:staff_home")
 
     if hasattr(user, "athlete_profile"):
         return redirect("frontend:athlete_home")
@@ -237,7 +291,7 @@ def _metric_value_sort_key(value):
 
 
 @login_required
-@user_passes_test(user_is_athlete_role)
+@athlete_view_required
 def athlete_home_view(request):
     athlete = getattr(request.user, "athlete_profile", None)
     if not athlete:
@@ -382,15 +436,19 @@ def athlete_home_view(request):
     )
 
 @login_required
-@user_passes_test(user_is_staff_role)
+@staff_view_required
 def staff_home_view(request):
-    center = _get_staff_center(request.user)
+    user = request.user
+    if user.is_superuser:
+        scope_label = "All centres"
+    else:
+        scope_label = str(_get_staff_center(user))
 
-    athletes = _staff_athlete_qs(request.user).order_by("full_name")
+    athletes = _staff_athlete_qs(user).order_by("full_name")
 
-    sessions = (
-        _staff_session_qs(request.user)
-        .select_related("athlete", "protocol")
+    sessions = _with_metric_count(
+        _staff_session_qs(user)
+        .select_related("athlete", "protocol", "center")
         .order_by("-assessed_on", "-id")
     )
 
@@ -403,9 +461,13 @@ def staff_home_view(request):
             status=AssessmentSessionStatusChoices.BOOKED
         ).count(),
 
-        # ⚠️ your template uses "Draft" → map it to COMPLETED
-        "draft_sessions": sessions.filter(
-            status=AssessmentSessionStatusChoices.COMPLETED
+        # completed, but no metric values captured yet
+        "awaiting_capture_sessions": sessions.filter(
+            status=AssessmentSessionStatusChoices.COMPLETED, metric_count=0
+        ).count(),
+        # completed with metrics captured, waiting to be reviewed and published
+        "ready_to_publish_sessions": sessions.filter(
+            status=AssessmentSessionStatusChoices.COMPLETED, metric_count__gt=0
         ).count(),
 
         "published_sessions": sessions.filter(
@@ -414,6 +476,9 @@ def staff_home_view(request):
 
         "recent_sessions": sessions[:8],
         "athletes": athletes[:10],
+        "now": now,
+        "scope_label": scope_label,
+        "is_superuser_view": user.is_superuser,
 
         # ✅ keep your new workflow buckets (future use)
         "pending_assessments": sessions.filter(
@@ -475,18 +540,10 @@ def protocol_metric_definition_partial(request):
 @login_required
 @staff_view_required
 def assessment_session_create_view(request):
-    center = _get_staff_center(request.user)
+    center = None if request.user.is_superuser else _get_staff_center(request.user)
 
     athlete_qs = _staff_athlete_qs(request.user).order_by("full_name")
-    enrollment_qs = (
-        AthleteEnrollment.objects.filter(
-            center=center,
-            is_active=True,
-            athlete__is_active=True,
-        )
-        .select_related("athlete", "center", "sport")
-        .order_by("-start_date", "-id")
-    )
+    enrollment_qs = _staff_enrollment_qs(request.user)
 
     domain_qs = KPIDomain.objects.filter(is_active=True).order_by("display_order", "name")
     framework_qs = KPIFramework.objects.filter(is_active=True).select_related("domain").order_by("display_order", "name")
@@ -671,8 +728,124 @@ def submit_contact_form(request):
 def close_contact_modal(request):
     return HttpResponse("")
 
+def _session_results_payload(athlete, session):
+    """Captured metric values of a session grouped domain > framework > protocol, with trends.
+
+    Keys match athlete_session_detail.html (framework_items / protocol_items / metric_items).
+    """
+    grouped_payload = []
+    session_values = list(
+        AssessmentMetricValue.objects.filter(
+            assessment_session=session,
+            is_active=True,
+        )
+        .select_related(
+            "metric_definition",
+            "metric_definition__protocol",
+            "metric_definition__protocol__framework",
+            "metric_definition__protocol__framework__domain",
+        )
+        .order_by(
+            "metric_definition__protocol__framework__domain__display_order",
+            "metric_definition__protocol__framework__name",
+            "metric_definition__protocol__framework__display_order",
+            "metric_definition__protocol__display_order",
+            "metric_definition__display_order",
+            "sequence_no",
+            "id",
+        )
+    )
+
+    grouped_values = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    metric_ids = []
+
+    for value in session_values:
+        domain = value.metric_definition.protocol.framework.domain
+        framework = value.metric_definition.protocol.framework
+        protocol = value.metric_definition.protocol
+        grouped_values[domain][framework][protocol].append(value)
+        metric_ids.append(value.metric_definition_id)
+
+    trend_rows = {}
+
+    if metric_ids:
+        trend_values = (
+            AssessmentMetricValue.objects.filter(
+                assessment_session__athlete=athlete,
+                assessment_session__status=AssessmentSessionStatusChoices.PUBLISHED,
+                metric_definition_id__in=metric_ids,
+                assessment_session__is_active=True,
+                is_active=True,
+            )
+            .select_related(
+                "assessment_session",
+                "metric_definition",
+            )
+            .order_by("metric_definition_id", "-assessment_session__assessed_on", "-id")
+        )
+
+        grouped_trends = defaultdict(list)
+        for value in trend_values:
+            if len(grouped_trends[value.metric_definition_id]) < 10:
+                grouped_trends[value.metric_definition_id].append(value)
+
+        for metric_id, values in grouped_trends.items():
+            trend_rows[metric_id] = [
+                {
+                    "assessed_on": value.assessment_session.assessed_on,
+                    "display_value": _display_metric_value(value),
+                    "units": _display_metric_units(value),
+                }
+                for value in reversed(values)
+            ]
+
+    for domain, framework_map in grouped_values.items():
+        framework_items = []
+        for framework, protocol_map in framework_map.items():
+            protocol_items = []
+            for protocol, values in protocol_map.items():
+                metric_items = []
+                values.sort(key=_metric_value_sort_key)
+
+                for value in values:
+                    metric_items.append(
+                        {
+                            "value": value,
+                            "metric_name": value.metric_definition.label or value.metric_definition.name,
+                            "display_value": _display_metric_value(value),
+                            "units": _display_metric_units(value),
+                            "trend_values": trend_rows.get(value.metric_definition_id, []),
+                        }
+                    )
+                protocol_items.append(
+                    {
+                        "protocol": protocol,
+                        "metric_items": metric_items,
+                    }
+                )
+
+            protocol_items.sort(key=lambda x: (x["protocol"].display_order, x["protocol"].name))
+            framework_items.append(
+                {
+                    "framework": framework,
+                    "protocol_items": protocol_items,
+                }
+            )
+
+        framework_items.sort(key=lambda x: (x["framework"].display_order, x["framework"].name))
+        grouped_payload.append(
+            {
+                "domain": domain,
+                "framework_items": framework_items,
+            }
+        )
+
+    grouped_payload.sort(key=lambda x: (x["domain"].display_order, x["domain"].name))
+    return grouped_payload
+
+
 @login_required
-@user_passes_test(user_is_athlete_role)
+@athlete_view_required
 def athlete_session_detail_view(request, session_id):
     athlete = getattr(request.user, "athlete_profile", None)
     if not athlete:
@@ -695,115 +868,7 @@ def athlete_session_detail_view(request, session_id):
 
     metrics_visible = session.status == AssessmentSessionStatusChoices.PUBLISHED
 
-    grouped_payload = []
-    if metrics_visible:
-        session_values = list(
-            AssessmentMetricValue.objects.filter(
-                assessment_session=session,
-                is_active=True,
-            )
-            .select_related(
-                "metric_definition",
-                "metric_definition__protocol",
-                "metric_definition__protocol__framework",
-                "metric_definition__protocol__framework__domain",
-            )
-            .order_by(
-                "metric_definition__protocol__framework__domain__display_order",
-                "metric_definition__protocol__framework__name",
-                "metric_definition__protocol__framework__display_order",
-                "metric_definition__protocol__display_order",
-                "metric_definition__display_order",
-                "sequence_no",
-                "id",
-            )
-        )
-
-        grouped_values = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
-        metric_ids = []
-
-        for value in session_values:
-            domain = value.metric_definition.protocol.framework.domain
-            framework = value.metric_definition.protocol.framework
-            protocol = value.metric_definition.protocol
-            grouped_values[domain][framework][protocol].append(value)
-            metric_ids.append(value.metric_definition_id)
-
-        trend_rows = {}
-
-        if metric_ids:
-            trend_values = (
-                AssessmentMetricValue.objects.filter(
-                    assessment_session__athlete=athlete,
-                    assessment_session__status=AssessmentSessionStatusChoices.PUBLISHED,
-                    metric_definition_id__in=metric_ids,
-                    assessment_session__is_active=True,
-                    is_active=True,
-                )
-                .select_related(
-                    "assessment_session",
-                    "metric_definition",
-                )
-                .order_by("metric_definition_id", "-assessment_session__assessed_on", "-id")
-            )
-
-            grouped_trends = defaultdict(list)
-            for value in trend_values:
-                if len(grouped_trends[value.metric_definition_id]) < 10:
-                    grouped_trends[value.metric_definition_id].append(value)
-
-            for metric_id, values in grouped_trends.items():
-                trend_rows[metric_id] = [
-                    {
-                        "assessed_on": value.assessment_session.assessed_on,
-                        "display_value": _display_metric_value(value),
-                        "units": _display_metric_units(value),
-                    }
-                    for value in reversed(values)
-                ]
-
-        for domain, framework_map in grouped_values.items():
-            framework_items = []
-            for framework, protocol_map in framework_map.items():
-                protocol_items = []
-                for protocol, values in protocol_map.items():
-                    metric_items = []
-                    values.sort(key=_metric_value_sort_key)
-
-                    for value in values:
-                        metric_items.append(
-                            {
-                                "value": value,
-                                "metric_name": value.metric_definition.label or value.metric_definition.name,
-                                "display_value": _display_metric_value(value),
-                                "units": _display_metric_units(value),
-                                "trend_values": trend_rows.get(value.metric_definition_id, []),
-                            }
-                        )
-                    protocol_items.append(
-                        {
-                            "protocol": protocol,
-                            "metrics": metric_items,
-                        }
-                    )
-
-                protocol_items.sort(key=lambda x: (x["protocol"].display_order, x["protocol"].name))
-                framework_items.append(
-                    {
-                        "framework": framework,
-                        "protocols": protocol_items,
-                    }
-                )
-
-            framework_items.sort(key=lambda x: (x["framework"].display_order, x["framework"].name))
-            grouped_payload.append(
-                {
-                    "domain": domain,
-                    "frameworks": framework_items,
-                }
-            )
-
-        grouped_payload.sort(key=lambda x: (x["domain"].display_order, x["domain"].name))
+    grouped_payload = _session_results_payload(athlete, session) if metrics_visible else []
 
     recent_sessions = list(
         AssessmentSession.objects.filter(athlete=athlete, is_active=True)
@@ -817,7 +882,7 @@ def athlete_session_detail_view(request, session_id):
         {
             "athlete": athlete,
             "session": session,
-            "grouped_payload": grouped_payload,
+            "grouped_values": grouped_payload,
             "recent_sessions": recent_sessions,
             "metrics_visible": metrics_visible,
         },
@@ -826,8 +891,7 @@ def athlete_session_detail_view(request, session_id):
 @login_required
 @staff_view_required
 def staff_athlete_create_view(request):
-    staff_profile = getattr(request.user, "staff_profile", None)
-    center = getattr(staff_profile, "center", None)
+    center = _form_center(request.user)
 
     form = StaffAthleteCreateForm(
         request.POST or None,
@@ -853,8 +917,8 @@ def staff_athlete_create_view(request):
 def staff_athlete_detail_view(request, athlete_id):
     athlete = get_object_or_404(_staff_athlete_qs(request.user), pk=athlete_id)
 
-    sessions = (
-        AssessmentSession.objects.filter(athlete=athlete, is_active=True)
+    sessions = _with_metric_count(
+        _staff_session_qs(request.user).filter(athlete=athlete)
         .select_related("protocol", "protocol__framework", "protocol__framework__domain")
         .order_by("-assessed_on")
     )
@@ -862,6 +926,7 @@ def staff_athlete_detail_view(request, athlete_id):
     return render(request, "frontend/staff_athlete_detail.html", {
         "athlete": athlete,
         "sessions": sessions,
+        "now": timezone.now(),
     })
 
 @login_required
@@ -872,7 +937,7 @@ def staff_athlete_update_view(request, athlete_id):
     form = StaffAthleteCreateForm(
         request.POST or None,
         instance=athlete,
-        center=_get_staff_center(request.user),
+        center=_form_center(request.user, athlete),
         sport_queryset=None,
     )
 
@@ -912,59 +977,107 @@ def assessment_capture_view(request, session_id):
         messages.error(request, "Capture is available only after the assessment is completed.")
         return redirect("frontend:staff_athlete_detail", athlete_id=session.athlete_id)
 
-    metrics = session.protocol.metrics.filter(is_active=True).order_by("display_order", "id")
-    form = DynamicMetricValueForm(request.POST or None, metric_definitions=metrics)
+    is_published = session.status == AssessmentSessionStatusChoices.PUBLISHED
+    if is_published and not request.user.is_superuser:
+        messages.error(request, "This assessment is published. Only a superuser can edit published results.")
+        return redirect("frontend:assessment_results", session_id=session.id)
+
+    metrics = list(session.protocol.metrics.filter(is_active=True).order_by("display_order", "id"))
+    existing = {}
+    for row in session.metric_values.filter(is_active=True).order_by("sequence_no", "id"):
+        existing.setdefault(row.metric_definition_id, row)
+
+    form = DynamicMetricValueForm(request.POST or None, metric_definitions=metrics, existing_values=existing)
 
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            AssessmentMetricValue.objects.filter(
-                assessment_session=session,
-                is_active=True,
-            ).delete()
-
-            metric_instances = form.build_metric_value_instances(session)
-            for instance in metric_instances:
-                instance.full_clean()
-            if metric_instances:
-                AssessmentMetricValue.objects.bulk_create(metric_instances)
-
-        messages.success(request, "Assessment metrics captured successfully.")
-        return redirect("frontend:staff_athlete_detail", athlete_id=session.athlete_id)
+        try:
+            counts = form.save_metrics(session, request.user)
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            parts = [f"{n} {label}" for label, n in counts.items() if n]
+            if parts:
+                messages.success(request, "Metrics saved: " + ", ".join(parts) + ".")
+            else:
+                messages.info(request, "No changes to save.")
+            return redirect("frontend:staff_athlete_detail", athlete_id=session.athlete_id)
 
     return render(request, "frontend/assessment_capture.html", {
         "session": session,
         "form": form,
+        "is_published": is_published,
+        "has_saved_values": bool(existing),
+        "change_log": session.metric_change_logs.select_related("metric_definition", "changed_by")[:10],
     })
-    
+
+
+@login_required
+@staff_view_required
+def assessment_results_view(request, session_id):
+    """Staff view of a session's captured results (any status)."""
+    session = get_object_or_404(
+        _staff_session_qs(request.user).select_related(
+            "athlete", "center", "sport", "protocol", "protocol__framework", "protocol__framework__domain"
+        ),
+        pk=session_id,
+    )
+    athlete = session.athlete
+    grouped = _session_results_payload(athlete, session)
+    recent = list(
+        _staff_session_qs(request.user)
+        .filter(athlete=athlete)
+        .select_related("protocol", "protocol__framework", "protocol__framework__domain")
+        .order_by("-assessed_on")[:5]
+    )
+    return render(request, "frontend/athlete_session_detail.html", {
+        "athlete": athlete,
+        "session": session,
+        "grouped_values": grouped,
+        "recent_sessions": recent,
+        "metrics_visible": bool(grouped),
+        "staff_view": True,
+        "can_edit_metrics": session.status != AssessmentSessionStatusChoices.PUBLISHED or request.user.is_superuser,
+    })
+
+
 @login_required
 @staff_view_required
 def assessment_publish_view(request, session_id):
     session = get_object_or_404(_staff_session_qs(request.user), pk=session_id)
 
-    has_metrics = session.metric_values.filter(is_active=True).exists()
-    if session.status != AssessmentSessionStatusChoices.COMPLETED or not has_metrics:
-        messages.error(request, "Only completed assessments with captured metrics can be published.")
+    if session.status != AssessmentSessionStatusChoices.COMPLETED:
+        messages.error(request, "Only completed assessments can be reviewed and published.")
         return redirect("frontend:staff_athlete_detail", athlete_id=session.athlete_id)
 
+    metric_values = list(
+        session.metric_values.filter(is_active=True)
+        .select_related("metric_definition")
+        .order_by("sequence_no", "id")
+    )
+    has_metrics = bool(metric_values)
+
     if request.method == "POST":
+        if not has_metrics:
+            messages.error(request, "Capture at least one metric before publishing.")
+            return redirect("frontend:assessment_capture", session_id=session.id)
         session.status = AssessmentSessionStatusChoices.PUBLISHED
         session.save(update_fields=["status", "updated_at"])
         messages.success(request, "Assessment metrics published successfully.")
         return redirect("frontend:staff_athlete_detail", athlete_id=session.athlete_id)
 
-    return render(request, "frontend/assessment_publish.html", {"session": session})
-    
+    return render(request, "frontend/assessment_publish.html", {
+        "session": session,
+        "has_metrics": has_metrics,
+        "metric_values": metric_values,
+    })
+
+
 @login_required
 @staff_view_required
 def athlete_enrollment_partial(request):
-    center = _get_staff_center(request.user)
     athlete_id = request.GET.get("athlete")
 
-    enrollments = AthleteEnrollment.objects.filter(
-        center=center,
-        is_active=True,
-        athlete__is_active=True,
-    ).select_related("athlete", "center", "sport").order_by("-start_date", "-id")
+    enrollments = _staff_enrollment_qs(request.user)
 
     if athlete_id:
         enrollments = enrollments.filter(athlete_id=athlete_id)

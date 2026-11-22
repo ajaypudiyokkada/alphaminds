@@ -17,6 +17,7 @@ urlpatterns = [
     path("staff/assessments/create/", views.assessment_session_create_view, name="assessment_create"),
     path("staff/assessments/<int:session_id>/capture/", views.assessment_capture_view, name="assessment_capture"),
     path("staff/assessments/<int:session_id>/publish/", views.assessment_publish_view, name="assessment_publish"),
+    path("staff/assessments/<int:session_id>/results/", views.assessment_results_view, name="assessment_results"),
     path(
         "staff/assessments/protocol-metrics/",
         views.protocol_metric_definition_partial,

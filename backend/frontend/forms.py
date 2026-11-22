@@ -3,10 +3,11 @@ import json
 from django import forms
 from django.core.exceptions import ValidationError
 
-from assessments.models import AssessmentMetricValue, AssessmentSession
+from assessments.models import AssessmentMetricValue, AssessmentSession, MetricChangeLog
 from core.choices import ValueDataTypeChoices
 from kpis.models import MetricDefinition
 from athletes.models import Athlete, AthleteCenter, AthleteEnrollment, AthleteSport
+from orgs.models import Center
 from django.db import transaction
 from django.utils import timezone
 
@@ -158,9 +159,11 @@ class AssessmentSessionCreateForm(TailwindFormMixin, forms.ModelForm):
 
 
 class DynamicMetricValueForm(TailwindFormMixin, forms.Form):
-    def __init__(self, *args, metric_definitions=None, **kwargs):
+    def __init__(self, *args, metric_definitions=None, existing_values=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.metric_definitions = list(metric_definitions or [])
+        # existing_values: {metric_definition_id: AssessmentMetricValue} already saved for the session
+        self.existing_values = existing_values or {}
 
         for metric in self.metric_definitions:
             field_name = self._field_name(metric)
@@ -208,62 +211,136 @@ class DynamicMetricValueForm(TailwindFormMixin, forms.Form):
                     label=metric.label or metric.name,
                 )
 
+        for metric in self.metric_definitions:
+            row = self.existing_values.get(metric.id)
+            if row is not None:
+                self.initial[self._field_name(metric)] = self._initial_from(row)
+
         self.apply_tailwind_classes()
 
     @staticmethod
     def _field_name(metric: MetricDefinition) -> str:
         return f"metric_{metric.id}"
 
-    def build_metric_value_instances(self, assessment_session):
-        instances = []
+    @staticmethod
+    def _initial_from(row):
+        """Saved value -> what the form field should show."""
+        dt = row.value_data_type
+        if dt in {ValueDataTypeChoices.INTEGER, ValueDataTypeChoices.DECIMAL}:
+            if row.numeric_value is None:
+                return None
+            return format(row.numeric_value.normalize(), "f")
+        if dt == ValueDataTypeChoices.BOOLEAN:
+            return None if row.boolean_value is None else ("true" if row.boolean_value else "false")
+        if dt == ValueDataTypeChoices.DATE:
+            return row.date_value
+        if dt == ValueDataTypeChoices.JSON:
+            data = row.json_value
+            if isinstance(data, dict) and set(data) == {"raw"}:
+                data = data["raw"]
+            return data if isinstance(data, str) else json.dumps(data)
+        return row.text_value
 
-        for idx, metric in enumerate(self.metric_definitions, start=1):
-            field_name = self._field_name(metric)
-            value = self.cleaned_data.get(field_name)
+    TYPED_FIELDS = ("numeric_value", "text_value", "boolean_value", "date_value", "json_value")
 
-            if value in (None, "", {}):
-                continue
+    def _payload(self, metric, value, sequence_no):
+        """Typed column values for one submitted metric value."""
+        payload = {
+            "value_data_type": metric.value_data_type,
+            "units": metric.units,
+            "sequence_no": sequence_no,
+            "display_value": str(value),
+            "numeric_value": None,
+            "text_value": "",
+            "boolean_value": None,
+            "date_value": None,
+            "json_value": {},
+        }
 
-            payload = {
-                "assessment_session": assessment_session,
-                "metric_definition": metric,
-                "value_data_type": metric.value_data_type,
-                "units": metric.units,
-                "sequence_no": idx,
-                "display_value": str(value),
-                "numeric_value": None,
-                "text_value": "",
-                "boolean_value": None,
-                "date_value": None,
-                "json_value": {},
-            }
-
-            if metric.value_data_type in {
-                ValueDataTypeChoices.INTEGER,
-                ValueDataTypeChoices.DECIMAL,
-            }:
-                payload["numeric_value"] = value
-            elif metric.value_data_type == ValueDataTypeChoices.BOOLEAN:
-                payload["boolean_value"] = value
-            elif metric.value_data_type == ValueDataTypeChoices.DATE:
-                payload["date_value"] = value
-            elif metric.value_data_type == ValueDataTypeChoices.JSON:
-                if isinstance(value, str):
-                    try:
-                        payload["json_value"] = json.loads(value)
-                        payload["display_value"] = "JSON"
-                    except json.JSONDecodeError:
-                        raise ValidationError(f"Invalid JSON for {metric.name}.")
-                else:
-                    payload["json_value"] = {"raw": value}
+        if metric.value_data_type in {ValueDataTypeChoices.INTEGER, ValueDataTypeChoices.DECIMAL}:
+            payload["numeric_value"] = value
+        elif metric.value_data_type == ValueDataTypeChoices.BOOLEAN:
+            payload["boolean_value"] = value
+        elif metric.value_data_type == ValueDataTypeChoices.DATE:
+            payload["date_value"] = value
+        elif metric.value_data_type == ValueDataTypeChoices.JSON:
+            if isinstance(value, str):
+                try:
+                    payload["json_value"] = json.loads(value)
                     payload["display_value"] = "JSON"
+                except json.JSONDecodeError:
+                    raise ValidationError(f"Invalid JSON for {metric.name}.")
             else:
-                payload["text_value"] = value
+                payload["json_value"] = {"raw": value}
+                payload["display_value"] = "JSON"
+        else:
+            payload["text_value"] = value
+        return payload
 
-            instances.append(AssessmentMetricValue(**payload))
+    def save_metrics(self, session, user):
+        """Save the submitted values for `session`: insert or update per metric.
 
-        return instances
-    
+        A stored value is deleted only when its field was submitted blank (the form is
+        pre-filled, so a blank means the user cleared it). Every create / update / clear is
+        written to MetricChangeLog. Returns {"created": n, "updated": n, "cleared": n}.
+        Raises ValidationError (nothing saved) if a value is invalid.
+        """
+        stored = {}
+        for row in AssessmentMetricValue.objects.filter(assessment_session=session).order_by("sequence_no", "id"):
+            cur = stored.get(row.metric_definition_id)
+            if cur is None or (row.is_active and not cur.is_active):
+                stored[row.metric_definition_id] = row
+
+        counts = {"created": 0, "updated": 0, "cleared": 0}
+
+        def log(metric, action, old, new):
+            MetricChangeLog.objects.create(
+                assessment_session=session,
+                metric_definition=metric,
+                changed_by=user if getattr(user, "is_authenticated", False) else None,
+                action=action,
+                old_value=(old or "")[:255],
+                new_value=(new or "")[:255],
+                session_status=session.status,
+            )
+            counts[action] += 1
+
+        with transaction.atomic():
+            for idx, metric in enumerate(self.metric_definitions, start=1):
+                value = self.cleaned_data.get(self._field_name(metric))
+                row = stored.get(metric.id)
+                live = row is not None and row.is_active
+
+                if value in (None, "", {}):
+                    if live:
+                        old = row.display_value
+                        row.delete()
+                        log(metric, MetricChangeLog.ACTION_CLEARED, old, "")
+                    continue
+
+                payload = self._payload(metric, value, idx if row is None else row.sequence_no)
+
+                if row is None:
+                    row = AssessmentMetricValue(assessment_session=session, metric_definition=metric, **payload)
+                    row.full_clean()
+                    row.save()
+                    log(metric, MetricChangeLog.ACTION_CREATED, "", row.display_value)
+                    continue
+
+                changed = (not live) or any(getattr(row, f) != payload[f] for f in self.TYPED_FIELDS)
+                if not changed:
+                    continue
+                old = row.display_value if live else ""
+                for field, val in payload.items():
+                    setattr(row, field, val)
+                row.is_active = True
+                row.full_clean()
+                row.save()
+                log(metric, MetricChangeLog.ACTION_UPDATED if live else MetricChangeLog.ACTION_CREATED, old, row.display_value)
+
+        return counts
+
+
 class AthleteLeadInquiryForm(TailwindFormMixin, forms.ModelForm):
     class Meta:
         model = LeadInquiry
@@ -361,6 +438,9 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.center = center
         self.fields["sport"].queryset = sport_queryset or Sport.objects.all()
+        if center is None:
+            # a superuser has no fixed centre, so must choose which centre the athlete belongs to
+            self.fields["center"] = forms.ModelChoiceField(queryset=Center.objects.filter(is_active=True).order_by("name"))
         self.apply_tailwind_classes()
 
     def save(self, commit=True):
@@ -369,6 +449,7 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
 
             sport = self.cleaned_data["sport"]
             start_date = self.cleaned_data["start_date"]
+            center = self.center or self.cleaned_data["center"]
 
             AthleteSport.objects.get_or_create(
                 athlete=athlete,
@@ -379,14 +460,14 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
 
             AthleteCenter.objects.get_or_create(
                 athlete=athlete,
-                center=self.center,
+                center=center,
                 start_date=start_date,
                 defaults={"is_primary": True},
             )
 
             AthleteEnrollment.objects.get_or_create(
                 athlete=athlete,
-                center=self.center,
+                center=center,
                 sport=sport,
                 start_date=start_date,
                 defaults={"status": "active"},
