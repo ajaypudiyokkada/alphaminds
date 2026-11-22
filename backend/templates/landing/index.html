@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c0d11">
   <link rel="icon" href="{% static 'landing/branding/favicon.ico' %}" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'landing/branding/favicon-32.png' %}">
@@ -23,6 +23,7 @@
   </style>
 
   <script src="{% static 'landing/js/main.js' %}" defer></script>
+  <script src="{% static 'landing/js/mobile.js' %}" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -35,6 +36,8 @@
           <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208" decoding="async">
         </picture>
       </a>
+
+      <a class="btn btn-primary header-login" href="{% url 'login' %}">Login</a>
 
       <button class="menu-toggle" type="button"
         aria-label="Open menu" aria-controls="main-nav"
@@ -160,22 +163,22 @@
           <article class="journey-step step-assess">
             <div class="journey-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>
             <h3>Assess</h3>
-            <p>Know where<br>you are.</p>
+            <p>Know where <br>you are.</p>
           </article>
           <article class="journey-step step-develop">
             <div class="journey-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg></div>
             <h3>Develop</h3>
-            <p>Build the right<br>skills.</p>
+            <p>Build the right <br>skills.</p>
           </article>
           <article class="journey-step step-apply">
             <div class="journey-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="14" cy="4" r="1"/><path d="m5 17 5 1 .75-1.5"/><path d="m16 21v-4l-4-3 1-6"/><path d="m8 12v-3l5-1 3 3 3 1"/><path d="M2 7.5h3"/><path d="M1 11h3"/></svg></div>
             <h3>Apply</h3>
-            <p>Use it in real<br>situations.</p>
+            <p>Use it in real <br>situations.</p>
           </article>
           <article class="journey-step step-progress">
             <div class="journey-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 21 8 8l4 7 4-4 6 10z"/><path d="M8 8V2"/><path d="M8 2.5h6l-2 2 2 2H8"/></svg></div>
             <h3>Progress</h3>
-            <p>Grow and<br>sustain.</p>
+            <p>Grow and <br>sustain.</p>
           </article>
         </div>
       </div>
@@ -227,6 +230,7 @@
             </div>
           </article>
         </div>
+        <div class="pillar-dots" aria-label="Pillar slides"></div>
       </div>
     </section>
 
@@ -235,29 +239,26 @@
       <div class="container">
         <h2 class="section-title">Programs for Every Athlete</h2>
         <div class="program-grid">
-          <article class="program-card">
+          <a class="program-card" href="#enquire" data-program="Basic">
             <div class="program-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="2"/><path d="M8 21v-1a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1"/><circle cx="17" cy="5" r="2"/><path d="M17 10h2a2 2 0 0 1 2 2v1"/><circle cx="7" cy="5" r="2"/><path d="M3 13v-1a2 2 0 0 1 2-2h2"/></svg></div>
             <h3>Basic</h3>
             <p>Group learning to build strong mental habits.</p>
-            <a href="#enquire" data-program="Basic"
-               aria-label="Enquire about Basic">→</a>
-          </article>
+            <span class="program-cta"><span class="cta-word">Enquire </span><span aria-hidden="true">→</span></span>
+          </a>
 
-          <article class="program-card">
+          <a class="program-card" href="#enquire" data-program="Intermediate">
             <div class="program-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></div>
             <h3>Intermediate</h3>
             <p>In-house assessment and focused development.</p>
-            <a href="#enquire" data-program="Intermediate"
-               aria-label="Enquire about Intermediate">→</a>
-          </article>
+            <span class="program-cta"><span class="cta-word">Enquire </span><span aria-hidden="true">→</span></span>
+          </a>
 
-          <article class="program-card elite">
+          <a class="program-card elite" href="#enquire" data-program="Elite Athlete">
             <div class="program-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg></div>
             <h3>Elite Athlete</h3>
             <p>MTQ assessment with personalised development.</p>
-            <a href="#enquire" data-program="Elite Athlete"
-               aria-label="Enquire about Elite Athlete">→</a>
-          </article>
+            <span class="program-cta"><span class="cta-word">Enquire </span><span aria-hidden="true">→</span></span>
+          </a>
         </div>
       </div>
     </section>
@@ -271,7 +272,7 @@
           <div class="closing-content">
             <div>
               <h2>Ready to go<br>Higher Within?</h2>
-              <p>Take the next step in your<br>mental-performance journey.</p>
+              <p>Take the next step in your <br>mental-performance journey.</p>
             </div>
             <a class="btn btn-primary" href="{% url 'login' %}">
               Enquire Now <span aria-hidden="true">→</span>
@@ -284,14 +285,29 @@
 
   <footer id="about" class="site-footer">
     <div class="container footer-inner">
-      <a class="footer-logo" href="#home" aria-label="AlphaMinds">
-        <picture>
-          <source type="image/webp" srcset="{% static 'landing/branding/logo-horizontal-dark-header.webp' %}">
-          <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208" loading="lazy" decoding="async">
-        </picture>
-      </a>
-      <p>The Art of Self-Steering Under Pressure</p>
+      <div class="footer-brand">
+        <a class="footer-logo" href="#home" aria-label="AlphaMinds">
+          <picture>
+            <source type="image/webp" srcset="{% static 'landing/branding/logo-horizontal-dark-header.webp' %}">
+            <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208" loading="lazy" decoding="async">
+          </picture>
+        </a>
+        <p class="footer-tagline">The Art of Self-Steering Under Pressure</p>
+      </div>
+      <div class="footer-meta">
+        <nav class="footer-links" aria-label="Footer">
+          <a href="mailto:hello@thealphaminds.com">Contact</a>
+          <a href="/privacy/">Privacy Policy</a>
+          <a href="/terms/">Terms</a>
+        </nav>
+        <p class="footer-copy">© 2026 AlphaMinds</p>
+      </div>
     </div>
   </footer>
+
+  <!-- Mobile only: sticky Enquire bar (shown by mobile.js after the hero, hidden near the closing banner) -->
+  <div class="sticky-cta" id="sticky-cta" aria-hidden="true">
+    <a class="btn btn-primary" href="{% url 'login' %}" tabindex="-1">Enquire Now <span aria-hidden="true">→</span></a>
+  </div>
 </body>
 </html>

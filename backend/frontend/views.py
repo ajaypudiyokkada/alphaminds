@@ -541,6 +541,28 @@ def assessment_session_create_view(request):
     })
 
 
+def _legal_page(request, title, intro):
+    return render(request, "landing/legal.html", {"title": title, "intro": intro})
+
+
+def privacy_page_view(request):
+    """Placeholder Privacy Policy page (final copy to be supplied)."""
+    return _legal_page(
+        request,
+        "Privacy Policy",
+        "How AlphaMinds collects, uses and protects your information.",
+    )
+
+
+def terms_page_view(request):
+    """Placeholder Terms page (final copy to be supplied)."""
+    return _legal_page(
+        request,
+        "Terms of Use",
+        "The terms that apply when you use the AlphaMinds website and services.",
+    )
+
+
 def contact_page_view(request):
     """Full-page enquiry form (used by the landing page "Enquire Now" buttons).
 
