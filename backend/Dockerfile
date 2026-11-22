@@ -13,8 +13,12 @@ RUN grep -v '^mysqlclient' requirements.txt > requirements.docker.txt \
 
 COPY . .
 
-# collectstatic needs settings to import; provide throwaway values for the build only
-RUN SECRET_KEY=build-only DB_ENGINE=django.db.backends.sqlite3 DB_NAME=/tmp/build.db \
+# collectstatic imports settings, which needs every env var that has no default.
+# These are throwaway build-time values only; real values come from backend/.env at runtime.
+RUN SECRET_KEY=build-only DEBUG=False \
+    DB_ENGINE=django.db.backends.sqlite3 DB_NAME=/tmp/build.db \
+    DB_USER=build DB_PASSWORD=build DB_HOST=localhost DB_PORT=5432 \
+    ALLOWED_HOSTS=localhost CSRF_TRUSTED_ORIGINS=https://localhost \
     python manage.py collectstatic --noinput
 
 EXPOSE 8000

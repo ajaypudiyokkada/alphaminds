@@ -60,8 +60,8 @@ JWT_REFRESH_LIFETIME_DAYS=7
 ```bash
 cd /srv/alphaminds
 docker compose --env-file backend/.env up -d --build
-docker compose ps
-docker compose logs -f backend      # Ctrl-C when you see gunicorn "Listening at"
+docker compose --env-file backend/.env ps
+docker compose --env-file backend/.env logs -f backend      # Ctrl-C when you see gunicorn "Listening at"
 curl -sI http://127.0.0.1:8010/ | head -1
 ```
 
@@ -80,10 +80,10 @@ scp backend/backup/mysql_dump.json user@SERVER:/tmp/mysql_dump.json
 # on the server
 cd /srv/alphaminds
 docker cp /tmp/mysql_dump.json alphaminds_backend:/tmp/mysql_dump.json
-docker compose exec backend python manage.py loaddata /tmp/mysql_dump.json
+docker compose --env-file backend/.env exec backend python manage.py loaddata /tmp/mysql_dump.json
 # expected: Installed 595 object(s) from 1 fixture(s)
 
-docker compose exec backend rm /tmp/mysql_dump.json
+docker compose --env-file backend/.env exec backend rm /tmp/mysql_dump.json
 shred -u /tmp/mysql_dump.json
 ```
 
@@ -94,14 +94,14 @@ Load into a freshly migrated, empty database only. If `loaddata` fails midway, n
 The dump already contains 4 users. Create an extra superuser only if you need one:
 
 ```bash
-docker compose exec backend python manage.py createsuperuser
+docker compose --env-file backend/.env exec backend python manage.py createsuperuser
 ```
 
 After loading, rotate credentials carried over from development:
 
 ```bash
-docker compose exec backend python manage.py changepassword player.a
-docker compose exec backend python manage.py changepassword <your-admin-username>
+docker compose --env-file backend/.env exec backend python manage.py changepassword player.a
+docker compose --env-file backend/.env exec backend python manage.py changepassword <your-admin-username>
 ```
 
 ## 6. Static files
@@ -109,7 +109,7 @@ docker compose exec backend python manage.py changepassword <your-admin-username
 Static files are collected into the image at build time (`RUN python manage.py collectstatic` in `backend/Dockerfile`) and served by WhiteNoise with hashed, compressed names. To re-run manually, or after changing static files without rebuilding:
 
 ```bash
-docker compose exec backend python manage.py collectstatic --noinput
+docker compose --env-file backend/.env exec backend python manage.py collectstatic --noinput
 ```
 
 Normally just rebuild: `docker compose --env-file backend/.env up -d --build`.
@@ -178,14 +178,14 @@ docker compose --env-file backend/.env up -d --build      # rebuilds, re-collect
 ## Operations
 
 ```bash
-docker compose logs --tail=100 backend
-docker compose exec db psql -U alphaminds -d alphaminds
+docker compose --env-file backend/.env logs --tail=100 backend
+docker compose --env-file backend/.env exec db psql -U alphaminds -d alphaminds
 # backup
-docker compose exec -T db pg_dump -U alphaminds alphaminds | gzip > ~/alphaminds-$(date +%F).sql.gz
-docker compose down            # stop (data kept in volume alphaminds_pgdata)
+docker compose --env-file backend/.env exec -T db pg_dump -U alphaminds alphaminds | gzip > ~/alphaminds-$(date +%F).sql.gz
+docker compose --env-file backend/.env down            # stop (data kept in volume alphaminds_pgdata)
 ```
 
-Never run `docker compose down -v` unless you intend to delete the database.
+Never run `docker compose --env-file backend/.env down -v` unless you intend to delete the database.
 
 ## Optional hardening (not enabled)
 
