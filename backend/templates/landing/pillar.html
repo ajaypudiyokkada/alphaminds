@@ -38,7 +38,7 @@
             <p class="eyebrow">Pillar {{ position }} of {{ total }}</p>
             <h1 class="gradient-text">{{ pillar.name }}</h1>
             <p class="pillar-tagline">{{ pillar.tagline }}</p>
-            <a class="btn btn-primary" href="{% url 'login' %}">Enquire Now <span aria-hidden="true">→</span></a>
+            <a class="btn btn-primary" href="{% url 'frontend:enquire' %}?pillar={{ pillar.slug }}">Enquire Now <span aria-hidden="true">→</span></a>
           </div>
           <div class="pillar-hero__art">
             <img src="{% static pillar.image %}" alt="{{ pillar.image_alt }}" width="900" height="720" onerror="this.style.display='none'">
@@ -96,7 +96,7 @@
             <h2 id="pillar-cta">Ready to go Higher Within?</h2>
             <p>Take the next step in your mental-performance journey.</p>
           </div>
-          <a class="btn btn-primary" href="{% url 'login' %}">Enquire Now <span aria-hidden="true">→</span></a>
+          <a class="btn btn-primary" href="{% url 'frontend:enquire' %}?pillar={{ pillar.slug }}">Enquire Now <span aria-hidden="true">→</span></a>
         </div>
       </div>
     </section>

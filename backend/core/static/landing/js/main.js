@@ -28,24 +28,4 @@
       }
     });
   }
-
-  // Program CTAs reuse the existing enquiry page.
-  // Store selected program only in the current URL.
-  // Claude Code should map this to a verified Django route.
-  document.querySelectorAll("[data-program]").forEach(link => {
-    link.addEventListener("click", event => {
-      const program = link.dataset.program;
-      const enquiry = document.querySelector("#enquire");
-      if (enquiry) {
-        event.preventDefault();
-        enquiry.scrollIntoView({ behavior: "smooth" });
-        const cta = enquiry.querySelector(".btn");
-        if (cta) {
-          const url = new URL(cta.getAttribute("href"), window.location.href);
-          url.searchParams.set("program", program);
-          cta.setAttribute("href", url.pathname + url.search);
-        }
-      }
-    });
-  });
 })();

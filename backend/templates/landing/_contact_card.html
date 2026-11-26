@@ -1,0 +1,15 @@
+{# "Get in touch" card. Every line is hidden when its CONTACT_* setting is empty. Needs `contact`. #}
+<aside class="contact-card" aria-labelledby="contact-card-title">
+  <h2 id="contact-card-title">Get in touch</h2>
+  {% if contact.any %}
+  <ul class="contact-list">
+    {% if contact.email %}<li><span class="contact-label">Email</span><a href="{{ contact.email.href }}">{{ contact.email.value }}</a></li>{% endif %}
+    {% if contact.phone %}<li><span class="contact-label">Phone</span><a href="{{ contact.phone.href }}">{{ contact.phone.value }}</a></li>{% endif %}
+    {% if contact.whatsapp %}<li><span class="contact-label">WhatsApp</span><a href="{{ contact.whatsapp.href }}" target="_blank" rel="noopener">Chat with us</a></li>{% endif %}
+    {% if contact.address %}<li><span class="contact-label">Centre</span><span>{{ contact.address.value|linebreaksbr }}</span>{% if contact.maps_url %}<a class="contact-directions" href="{{ contact.maps_url }}" target="_blank" rel="noopener">Get directions <span aria-hidden="true">→</span></a>{% endif %}</li>{% endif %}
+    {% if contact.hours %}<li><span class="contact-label">Hours</span><span>{{ contact.hours|linebreaksbr }}</span></li>{% endif %}
+  </ul>
+  {% else %}
+  <p class="contact-empty">Contact details are coming soon. Please use the enquiry form and we will get back to you.</p>
+  {% endif %}
+</aside>

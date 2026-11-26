@@ -89,7 +89,8 @@ Request:
 ```
 {
   "inquiry_types": [ "athlete_mental_toughness" | "athlete_cognitive_vision"
-                   | "athlete_emotional_regulation" | "academy_partnership" ],   // required, min 1
+                   | "athlete_emotional_regulation" | "academy_partnership"
+                   | "athlete_enquiry" ],   // required, min 1 (optional when i_am is sent)
   "full_name": string,            // required
   "email": string,                // required
   "mobile_number": string,        // required, valid Indian mobile number
@@ -99,10 +100,17 @@ Request:
   "pincode": string, "city": string, "state": string,
   "athlete_sport": string, "academy_name": string, "academy_city": string,
   "contact_person_name": string, "designation": string, "athlete_count": int | null,
-  "message": string
+  "message": string,
+  // optional, same fields as the website /enquire/ page (all new, old clients can ignore them):
+  "i_am": "athlete" | "parent" | "academy",   // if inquiry_types is omitted it becomes athlete_enquiry or academy_partnership
+  "pillars": [ "personality-growth" | "cognitive-performance" | "emotional-regulation"
+             | "adaptability-resilience" | "social-connectedness" ],
+  "program": "Basic" | "Intermediate" | "Elite Athlete" | "",
+  "parent_name": string,
+  "consent": boolean                           // true stores consent plus a timestamp in metadata
 }
 ```
-Everything except the four required fields is optional. `inquiry_type` is derived from the first `inquiry_types` entry and is not accepted as input.
+Everything except the four required fields is optional (`inquiry_types` can be left out when `i_am` is sent). `pillars` and `program` are appended to the stored `inquiry_types` as `pillar:<slug>` and `program:<name>`; `i_am`, `parent_name` and consent go to `metadata`. `inquiry_type` is derived from the first `inquiry_types` entry and is not accepted as input.
 
 201: `{ "detail": "Your enquiry has been received. Our team will be in touch shortly." }`
 400: `{ "<field>": ["<message>"] }`

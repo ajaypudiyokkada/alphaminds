@@ -1,0 +1,105 @@
+{# The swappable part of /enquire/: step 1 (who are you), step 2 (form) or the success card. #}
+<div id="enquire-panel" class="enquire-panel">
+{% if done %}
+  <div class="enquire-done" role="status">
+    <div class="enquire-done__tick" aria-hidden="true">✓</div>
+    <h2>Thanks, we'll get back to you within 1–2 working days</h2>
+    <p>Your enquiry has reached the AlphaMinds team.</p>
+    <div class="enquire-done__actions">
+      {% if wa_url %}<a class="btn btn-primary" href="{{ wa_url }}" target="_blank" rel="noopener">Chat on WhatsApp</a>{% endif %}
+      <a class="btn btn-outline" href="/">Back to home</a>
+    </div>
+  </div>
+{% elif not i_am %}
+  <h2 class="enquire-step">Step 1 of 2 · I am</h2>
+  {% if program_name or pillar_names %}
+  <p class="enquire-picked">Enquiring about:
+    {% if program_name %}<strong>{{ program_name }}</strong> program{% endif %}{% if program_name and pillar_names %} · {% endif %}{% for n in pillar_names %}<strong>{{ n }}</strong>{% endfor %}
+  </p>
+  {% endif %}
+  <div class="role-grid">
+    {% for key, label in i_am_choices %}
+    <a class="role-card" href="{% url 'frontend:enquire' %}?i_am={{ key }}{% if carry %}&amp;{{ carry }}{% endif %}"
+       hx-get="{% url 'frontend:enquire' %}?i_am={{ key }}{% if carry %}&amp;{{ carry }}{% endif %}"
+       hx-target="#enquire-panel" hx-swap="outerHTML" hx-push-url="true">
+      <strong>{{ label }}</strong>
+      <span aria-hidden="true">→</span>
+    </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="enquire-head">
+    <h2 class="enquire-step">Step 2 of 2 · {% for key, label in i_am_choices %}{% if key == i_am %}{{ label }}{% endif %}{% endfor %}</h2>
+    <a class="enquire-change" href="{% url 'frontend:enquire' %}{% if carry %}?{{ carry }}{% endif %}"
+       hx-get="{% url 'frontend:enquire' %}{% if carry %}?{{ carry }}{% endif %}"
+       hx-target="#enquire-panel" hx-swap="outerHTML" hx-push-url="true">Change</a>
+  </div>
+  <form class="enquire-form" method="post" action="{% url 'frontend:enquire' %}" novalidate
+        hx-post="{% url 'frontend:enquire' %}" hx-target="#enquire-panel" hx-swap="outerHTML">
+    {% csrf_token %}
+    <input type="hidden" name="i_am" value="{{ i_am }}">
+    {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    {% if form.errors and not form.non_field_errors %}<div class="form-alert" role="alert">Please check the highlighted fields.</div>{% endif %}
+
+    {% if i_am == "academy" %}
+      <div class="field-grid">
+        {% include "landing/_field.html" with field=form.academy_name %}
+        {% include "landing/_field.html" with field=form.contact_person_name %}
+        {% include "landing/_field.html" with field=form.designation %}
+        {% include "landing/_field.html" with field=form.academy_city %}
+        {% include "landing/_field.html" with field=form.athlete_count %}
+        {% include "landing/_field.html" with field=form.mobile_number %}
+        {% include "landing/_field.html" with field=form.email wide=True %}
+        {% include "landing/_field.html" with field=form.message wide=True %}
+      </div>
+    {% else %}
+      <div class="field-grid">
+        {% include "landing/_field.html" with field=form.full_name wide=True %}
+        {% include "landing/_field.html" with field=form.email %}
+        {% include "landing/_field.html" with field=form.mobile_number %}
+        {% include "landing/_field.html" with field=form.date_of_birth %}
+        {% include "landing/_field.html" with field=form.athlete_sport %}
+        {% include "landing/_field.html" with field=form.city wide=True %}
+      </div>
+
+      <div class="minor-block" data-minor {% if not form.is_minor %}hidden{% endif %}>
+        <p class="minor-note">{% if i_am == "parent" %}Because the athlete is under 18, please confirm your name.{% else %}Because the athlete is under 18, we also need a parent or guardian.{% endif %}</p>
+        <div class="field-grid">
+          {% include "landing/_field.html" with field=form.parent_name %}
+          {% if i_am != "parent" %}{% include "landing/_field.html" with field=form.parent_mobile %}{% endif %}
+        </div>
+      </div>
+
+      <fieldset class="chip-group">
+        <legend>Interested in <small>(choose any)</small></legend>
+        <div class="chips">
+          {% for opt in form.pillars %}<label class="chip">{{ opt.tag }}<span>{{ opt.choice_label }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="chip-group">
+        <legend>Program</legend>
+        <div class="chips">
+          {% for opt in form.program %}<label class="chip">{{ opt.tag }}<span>{{ opt.choice_label }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+
+      <div class="field-grid">{% include "landing/_field.html" with field=form.message wide=True %}</div>
+    {% endif %}
+
+    <div class="consent">
+      <label class="check"><input type="checkbox" name="consent" {% if form.consent.value %}checked{% endif %} required><span>{{ form.consent.label }}</span></label>
+      {% for e in form.consent.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      {% if i_am != "academy" %}
+      <div data-minor {% if not form.is_minor %}hidden{% endif %}>
+        <label class="check"><input type="checkbox" name="guardian_consent" {% if form.guardian_consent.value %}checked{% endif %}><span>{{ form.guardian_consent.label }}</span></label>
+        {% for e in form.guardian_consent.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="hp" aria-hidden="true"><label>Leave this field empty {{ form.hp_contact }}</label></div>
+
+    <button class="btn btn-primary enquire-submit" type="submit">Send enquiry <span aria-hidden="true">→</span></button>
+  </form>
+{% endif %}
+</div>
