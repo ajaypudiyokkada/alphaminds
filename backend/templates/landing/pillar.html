@@ -76,13 +76,13 @@
       </div>
     </section>
 
-    <!-- HOW WE MEASURE (hidden when a pillar has no measures yet) -->
-    {% if pillar.how_we_measure %}
-    <section class="pillar-section" aria-labelledby="pillar-measure">
+    <!-- HOW WE TRACK PROGRESS (hidden when a pillar has no measures yet) -->
+    {% if pillar.how_we_track %}
+    <section class="pillar-section" aria-labelledby="pillar-track">
       <div class="container pillar-section__grid">
-        <h2 id="pillar-measure">How we measure</h2>
+        <h2 id="pillar-track">How we track progress</h2>
         <ul class="pillar-list">
-          {% for item in pillar.how_we_measure %}<li>{{ item }}</li>{% endfor %}
+          {% for item in pillar.how_we_track %}<li>{{ item }}</li>{% endfor %}
         </ul>
       </div>
     </section>

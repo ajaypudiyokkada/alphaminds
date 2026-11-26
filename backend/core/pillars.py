@@ -1,13 +1,13 @@
 """The Five Pillars: the single source of content for the public /pillars/<slug>/ pages.
 
-DRAFT COPY - for AP review.
-Nothing here is final. Taglines and "what we train" bullets come from the old Alpha Framework
-section (frontend/templates/frontend/home.html). "How we measure" is the KPI list from
+Reviewed copy (Nov 2026).
+Taglines and "what we train" bullets come from the old Alpha Framework
+section (frontend/templates/frontend/home.html). "How we track progress" is the KPI list from
 AlphaMindDashboard_V2.xlsx, rewritten in plain words (max 5 bullets). The intro and
 "why it matters" paragraphs are new drafts.
 
 Edit the text here only; the page template, the landing cards and the prev/next links read from
-this list. Order = order on the landing page. An empty `how_we_measure` hides that section.
+this list. Order = order on the landing page. An empty `how_we_track` hides that section.
 """
 from django.http import Http404
 
@@ -32,9 +32,9 @@ PILLARS = [
             "SMART goal framework",
             "Short- and long-term performance goals",
         ],
-        "how_we_measure": [
+        "how_we_track": [
             "A mental toughness profile: control, commitment, challenge and confidence",
-            "A personality type profile, used as a conversation starter and never as a label",
+            "A personality type profile, used as a starting point for conversation, not a label",
             "Short-term and long-term goals: how well they are set and how well they are achieved",
         ],
         "image": "landing/images/pillar-personality.webp",
@@ -56,11 +56,11 @@ PILLARS = [
         ),
         "what_we_train": [
             "Cognitive vision assessment & training",
-            "Cognitive HIIT",
+            "Cognitive HIIT: short, high-intensity brain drills",
             "Focus and attention training",
             "Working memory, reaction time, planning & predictability",
         ],
-        "how_we_measure": [
+        "how_we_track": [
             "Visual skills: tracking moving targets and judging depth and distance",
             "Reaction time: how fast the athlete responds to lights, sounds and numbers",
             "Focus and attention: staying on task, resisting distractions and multitasking",
@@ -90,13 +90,14 @@ PILLARS = [
         ),
         "what_we_train": [
             "Individualized breathing protocols",
-            "Heart-specific breathing",
+            "Heart-rate-guided breathing",
             "Guided meditation",
             "Visualization and mental imagery",
         ],
-        "how_we_measure": [
+        "how_we_track": [
             "Breathing strength and control: lung tests, breath holds, how strongly the athlete breathes in and out",
             "Time spent practising guided and heart-based breathing",
+            "Heart rate variability (HRV): how well the body settles during breathing",
             "Emotional awareness: how well the athlete notices and names what they feel",
             "Meditation practice: guided, focused, relaxation and visualization sessions",
         ],
@@ -124,12 +125,12 @@ PILLARS = [
             "slightly uncomfortable practice."
         ),
         "what_we_train": [
-            "Neuroplasticity-driven activities",
+            "New and unfamiliar skills that keep the brain adapting",
             "Intuition versus logic training",
-            "Right- versus left-brain stimulation",
+            "Activities that train both sides of the body",
             "Physical balance, new skills, and random challenges",
         ],
-        "how_we_measure": [
+        "how_we_track": [
             "Intuition games: quick, gut-feel decisions such as card and ball guessing",
             "Logic activities: puzzles, chess, crosswords and sudoku",
             "Creative and language activities: music, drawing, spoken language and reading",
@@ -162,8 +163,8 @@ PILLARS = [
             "Nature immersion: trekking and camping",
             "Friendship, belonging, and social confidence",
         ],
-        # No measures defined yet: the "How we measure" section is hidden on the page.
-        "how_we_measure": [],
+        # No progress measures defined yet: the "How we track progress" section is hidden on the page.
+        "how_we_track": [],
         "image": "landing/images/pillar-social.webp",
         "image_alt": "Athletes supporting one another",
         "accent": "#8b5cf6",
