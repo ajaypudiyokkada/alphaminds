@@ -13,8 +13,9 @@ class StaticPagesSitemap(Sitemap):
     _pages = [
         ("frontend:home", 1.0),
         ("frontend:contact_page", 0.6),
-        ("frontend:privacy", 0.3),
-        ("frontend:terms", 0.3),
+        # TODO: add back when real policy text is published
+        # ("frontend:privacy", 0.3),
+        # ("frontend:terms", 0.3),
     ]
 
     def items(self):
