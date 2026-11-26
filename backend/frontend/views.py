@@ -600,6 +600,20 @@ def assessment_session_create_view(request):
     })
 
 
+def pillar_detail_view(request, slug):
+    """Public detail page for one of the Five Pillars. Content lives in core/pillars.py."""
+    from core.pillars import get_pillar
+
+    pillar, position, previous, following = get_pillar(slug)  # Http404 for an unknown slug
+    return render(request, "landing/pillar.html", {
+        "pillar": pillar,
+        "position": position,
+        "total": 5,
+        "previous": previous,
+        "following": following,
+    })
+
+
 def _legal_page(request, title, intro):
     return render(request, "landing/legal.html", {"title": title, "intro": intro})
 

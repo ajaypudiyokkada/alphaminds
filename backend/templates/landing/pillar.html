@@ -1,0 +1,121 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0d11">
+  <link rel="icon" href="{% static 'landing/branding/favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'landing/branding/favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{% static 'landing/branding/favicon-16.png' %}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'landing/branding/apple-touch-icon.png' %}">
+  <link rel="manifest" href="{% static 'landing/branding/site.webmanifest' %}">
+  <meta name="description" content="{{ pillar.name }}: {{ pillar.tagline }}. One of the Five Pillars of AlphaMinds mental-performance development.">
+  <title>{{ pillar.name }} | The Five Pillars | AlphaMinds</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800;900&display=swap">
+  <link rel="stylesheet" href="{% static 'landing/css/main.css' %}">
+  <link rel="stylesheet" href="{% static 'landing/css/overrides.css' %}">
+  <script src="{% static 'landing/js/main.js' %}" defer></script>
+</head>
+<body class="pillar-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  {% include "landing/_header.html" with nav_prefix="/" %}
+
+  <main id="main" style="--accent: {{ pillar.accent }}">
+    <!-- HERO -->
+    <section class="pillar-hero">
+      <div class="container">
+        <nav class="pillar-crumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a><span aria-hidden="true">/</span>
+          <a href="/#pillars">Five Pillars</a><span aria-hidden="true">/</span>
+          <span aria-current="page">{{ pillar.name }}</span>
+        </nav>
+
+        <div class="pillar-hero__grid">
+          <div class="pillar-hero__copy">
+            <p class="eyebrow">Pillar {{ position }} of {{ total }}</p>
+            <h1 class="gradient-text">{{ pillar.name }}</h1>
+            <p class="pillar-tagline">{{ pillar.tagline }}</p>
+            <a class="btn btn-primary" href="{% url 'login' %}">Enquire Now <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="pillar-hero__art">
+            <img src="{% static pillar.image %}" alt="{{ pillar.image_alt }}" width="900" height="720" onerror="this.style.display='none'">
+            <span class="pillar-hero__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">{{ pillar.icon|safe }}</svg>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTRO -->
+    <section class="pillar-section" aria-labelledby="pillar-intro">
+      <div class="container pillar-section__grid">
+        <h2 id="pillar-intro">About this pillar</h2>
+        <p class="pillar-lead">{{ pillar.intro }}</p>
+      </div>
+    </section>
+
+    <!-- WHY IT MATTERS -->
+    <section class="pillar-section" aria-labelledby="pillar-why">
+      <div class="container pillar-section__grid">
+        <h2 id="pillar-why">Why it matters</h2>
+        <p class="pillar-lead">{{ pillar.why_it_matters }}</p>
+      </div>
+    </section>
+
+    <!-- WHAT WE TRAIN -->
+    <section class="pillar-section" aria-labelledby="pillar-train">
+      <div class="container pillar-section__grid">
+        <h2 id="pillar-train">What we train</h2>
+        <ul class="pillar-list">
+          {% for item in pillar.what_we_train %}<li>{{ item }}</li>{% endfor %}
+        </ul>
+      </div>
+    </section>
+
+    <!-- HOW WE MEASURE (hidden when a pillar has no measures yet) -->
+    {% if pillar.how_we_measure %}
+    <section class="pillar-section" aria-labelledby="pillar-measure">
+      <div class="container pillar-section__grid">
+        <h2 id="pillar-measure">How we measure</h2>
+        <ul class="pillar-list">
+          {% for item in pillar.how_we_measure %}<li>{{ item }}</li>{% endfor %}
+        </ul>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- CTA -->
+    <section class="pillar-section" aria-labelledby="pillar-cta">
+      <div class="container">
+        <div class="pillar-cta">
+          <div>
+            <h2 id="pillar-cta">Ready to go Higher Within?</h2>
+            <p>Take the next step in your mental-performance journey.</p>
+          </div>
+          <a class="btn btn-primary" href="{% url 'login' %}">Enquire Now <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- PREV / NEXT -->
+    <nav class="pillar-nav-section" aria-label="Other pillars">
+      <div class="container pillar-nav">
+        <a class="pillar-nav__link" href="{% url 'frontend:pillar_detail' previous.slug %}" rel="prev">
+          <small>← Previous pillar</small>
+          <strong>{{ previous.name }}</strong>
+        </a>
+        <a class="pillar-nav__link pillar-nav__link--next" href="{% url 'frontend:pillar_detail' following.slug %}" rel="next">
+          <small>Next pillar →</small>
+          <strong>{{ following.name }}</strong>
+        </a>
+      </div>
+    </nav>
+  </main>
+
+  {% include "landing/_footer.html" with nav_prefix="/" %}
+</body>
+</html>

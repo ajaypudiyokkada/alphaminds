@@ -28,31 +28,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="site-header">
-    <div class="container nav">
-      <a class="brand" href="#home" aria-label="AlphaMinds home">
-        <picture>
-          <source type="image/webp" srcset="{% static 'landing/branding/logo-horizontal-dark-header.webp' %}">
-          <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208" decoding="async">
-        </picture>
-      </a>
-
-      <a class="btn btn-primary header-login" href="{% url 'login' %}">Login</a>
-
-      <button class="menu-toggle" type="button"
-        aria-label="Open menu" aria-controls="main-nav"
-        aria-expanded="false">☰</button>
-
-      <nav id="main-nav" class="navigation" aria-label="Main navigation">
-        <a class="active" href="#home">Home</a>
-        <a href="#method">Our Method</a>
-        <a href="#pillars">Five Pillars</a>
-        <a href="#programs">Programs</a>
-        <a href="#about">About</a>
-      </nav>
-      <a class="btn btn-primary header-cta" href="{% url 'login' %}">Enquire Now</a>
-    </div>
-  </header>
+  {% include "landing/_header.html" %}
 
   <main id="main">
     <!-- HERO -->
@@ -189,46 +165,46 @@
       <div class="container">
         <h2 class="section-title">Five Pillars of Development</h2>
         <div class="pillar-grid">
-          <article class="pillar-card pillar-personality">
+          <a class="pillar-card pillar-personality" href="{% url 'frontend:pillar_detail' 'personality-growth' %}">
             <img src="{% static 'landing/images/pillar-personality.webp' %}"
                  alt="Athlete preparing mentally" onerror="this.style.display='none'">
             <div class="pillar-content">
               <span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
               <h3>Personality<br>Growth</h3>
             </div>
-          </article>
-          <article class="pillar-card pillar-cognitive">
+          </a>
+          <a class="pillar-card pillar-cognitive" href="{% url 'frontend:pillar_detail' 'cognitive-performance' %}">
             <img src="{% static 'landing/images/pillar-cognitive.webp' %}"
                  alt="Athlete concentrating on performance" onerror="this.style.display='none'">
             <div class="pillar-content">
               <span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/></svg></span>
               <h3>Cognitive<br>Performance</h3>
             </div>
-          </article>
-          <article class="pillar-card pillar-emotional">
+          </a>
+          <a class="pillar-card pillar-emotional" href="{% url 'frontend:pillar_detail' 'emotional-regulation' %}">
             <img src="{% static 'landing/images/pillar-emotional.webp' %}"
                  alt="Athlete practising calm and composure" onerror="this.style.display='none'">
             <div class="pillar-content">
               <span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4c2.4 2.4 3.2 5.4 0 9.6-3.2-4.2-2.4-7.2 0-9.6z"/><path d="M4 8.5c3.2.1 5.6 1.4 6.9 4.4"/><path d="M4 8.5c-.6 3.9 1.8 7 8 7.9"/><path d="M20 8.5c-3.2.1-5.6 1.4-6.9 4.4"/><path d="M20 8.5c.6 3.9-1.8 7-8 7.9"/><path d="M7 19.5c3.2 1.1 6.8 1.1 10 0"/></svg></span>
               <h3>Emotional<br>Regulation</h3>
             </div>
-          </article>
-          <article class="pillar-card pillar-adaptability">
+          </a>
+          <a class="pillar-card pillar-adaptability" href="{% url 'frontend:pillar_detail' 'adaptability-resilience' %}">
             <img src="{% static 'landing/images/pillar-adaptability.webp' %}"
                  alt="Athlete adapting to a challenge" onerror="this.style.display='none'">
             <div class="pillar-content">
               <span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></span>
               <h3>Adaptability<br>&amp; Resilience</h3>
             </div>
-          </article>
-          <article class="pillar-card pillar-social">
+          </a>
+          <a class="pillar-card pillar-social" href="{% url 'frontend:pillar_detail' 'social-connectedness' %}">
             <img src="{% static 'landing/images/pillar-social.webp' %}"
                  alt="Athletes supporting one another" onerror="this.style.display='none'">
             <div class="pillar-content">
               <span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="2"/><path d="M8 21v-1a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1"/><circle cx="17" cy="5" r="2"/><path d="M17 10h2a2 2 0 0 1 2 2v1"/><circle cx="7" cy="5" r="2"/><path d="M3 13v-1a2 2 0 0 1 2-2h2"/></svg></span>
               <h3>Social<br>Connectedness</h3>
             </div>
-          </article>
+          </a>
         </div>
         <div class="pillar-dots" aria-label="Pillar slides"></div>
       </div>
@@ -283,27 +259,7 @@
     </section>
   </main>
 
-  <footer id="about" class="site-footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <a class="footer-logo" href="#home" aria-label="AlphaMinds">
-          <picture>
-            <source type="image/webp" srcset="{% static 'landing/branding/logo-horizontal-dark-header.webp' %}">
-            <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208" loading="lazy" decoding="async">
-          </picture>
-        </a>
-        <p class="footer-tagline">The Art of Self-Steering Under Pressure</p>
-      </div>
-      <div class="footer-meta">
-        <nav class="footer-links" aria-label="Footer">
-          <a href="mailto:hello@thealphaminds.com">Contact</a>
-          <a href="/privacy/">Privacy Policy</a>
-          <a href="/terms/">Terms</a>
-        </nav>
-        <p class="footer-copy">© 2026 AlphaMinds</p>
-      </div>
-    </div>
-  </footer>
+  {% include "landing/_footer.html" %}
 
   <!-- Mobile only: sticky Enquire bar (shown by mobile.js after the hero, hidden near the closing banner) -->
   <div class="sticky-cta" id="sticky-cta" aria-hidden="true">

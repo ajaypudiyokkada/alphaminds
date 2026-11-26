@@ -24,6 +24,7 @@ urlpatterns = [
         views.protocol_metric_definition_partial,
         name="protocol_metric_partial",
     ),
+    path("pillars/<slug:slug>/", views.pillar_detail_view, name="pillar_detail"),
     path("privacy/", views.privacy_page_view, name="privacy"),
     path("terms/", views.terms_page_view, name="terms"),
     path("contact/", views.contact_page_view, name="contact_page"),
