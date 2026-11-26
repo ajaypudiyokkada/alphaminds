@@ -1,0 +1,26 @@
+{% load static %}{# Shared site header. nav_prefix is "" on the landing page and "/" on other public pages. #}
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="{{ nav_prefix }}#home" aria-label="AlphaMinds home">
+        <picture>
+          <source type="image/webp" srcset="{% static 'landing/branding/logo-horizontal-dark-header.webp' %}">
+          <img src="{% static 'landing/branding/logo-horizontal-dark-header.png' %}" alt="AlphaMinds" width="864" height="208" decoding="async">
+        </picture>
+      </a>
+
+      <a class="btn btn-primary header-login" href="{% url 'login' %}">Login</a>
+
+      <button class="menu-toggle" type="button"
+        aria-label="Open menu" aria-controls="main-nav"
+        aria-expanded="false">☰</button>
+
+      <nav id="main-nav" class="navigation" aria-label="Main navigation">
+        <a{% if not nav_prefix %} class="active"{% endif %} href="{{ nav_prefix }}#home">Home</a>
+        <a href="{{ nav_prefix }}#method">Our Method</a>
+        <a href="{{ nav_prefix }}#pillars">Five Pillars</a>
+        <a href="{{ nav_prefix }}#programs">Programs</a>
+        <a href="{{ nav_prefix }}#about">About</a>
+      </nav>
+      <a class="btn btn-primary header-cta" href="{% url 'login' %}">Enquire Now</a>
+    </div>
+  </header>

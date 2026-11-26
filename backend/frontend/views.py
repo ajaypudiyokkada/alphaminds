@@ -600,6 +600,35 @@ def assessment_session_create_view(request):
     })
 
 
+def robots_txt(request):
+    """robots.txt: keep crawlers out of the private areas and point them at the sitemap on this domain."""
+    lines = [
+        "User-agent: *",
+        "Disallow: /admin/",
+        "Disallow: /staff/",
+        "Disallow: /athlete/",
+        "Disallow: /api/",
+        "",
+        f"Sitemap: {request.build_absolute_uri('/sitemap.xml')}",
+        "",
+    ]
+    return HttpResponse("\n".join(lines), content_type="text/plain")
+
+
+def pillar_detail_view(request, slug):
+    """Public detail page for one of the Five Pillars. Content lives in core/pillars.py."""
+    from core.pillars import get_pillar
+
+    pillar, position, previous, following = get_pillar(slug)  # Http404 for an unknown slug
+    return render(request, "landing/pillar.html", {
+        "pillar": pillar,
+        "position": position,
+        "total": 5,
+        "previous": previous,
+        "following": following,
+    })
+
+
 def _legal_page(request, title, intro):
     return render(request, "landing/legal.html", {"title": title, "intro": intro})
 
