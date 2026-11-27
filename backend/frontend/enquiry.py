@@ -1,20 +1,31 @@
-"""Public /enquire/ page: forms, contact details and helpers.
+"""Public /enquire/ page: forms, contact details, bot checks and helpers.
 
-The forms save into the existing LeadInquiry model. What the visitor chose (who they are, pillars,
-program) goes into `inquiry_types` (primary type first, then "pillar:<slug>" / "program:<name>")
-and, in structured form, into `metadata`. Old LeadInquiryType values stay valid.
+The forms save into the existing LeadInquiry model. The program choice goes into `inquiry_types`
+("program:<name>" after the primary type) and, with the rest, into `metadata`. The ?pillar=<slug> link
+parameter is kept only as hidden tracking (`metadata.source_pillar`); visitors do not choose pillars.
+Field rules live in frontend/validation.py and are mirrored by core/static/landing/js/enquire.js.
 """
 import hashlib
+import json
+import logging
 import re
-from datetime import date, timedelta
+import time
+import urllib.parse
+import urllib.request
+from datetime import timedelta
 from urllib.parse import quote
 
 from django import forms
 from django.conf import settings
+from django.core import signing
 from django.utils import timezone
 
+from core.choices import SPORT_CHOICES, SPORT_OTHER
 from core.pillars import PILLARS
-from .models import LeadInquiry, LeadInquiryType, india_mobile_validator
+from . import validation as v
+from .models import LeadInquiry, LeadInquiryType
+
+logger = logging.getLogger("frontend.enquiry")
 
 I_AM_ATHLETE, I_AM_PARENT, I_AM_ACADEMY = "athlete", "parent", "academy"
 I_AM_CHOICES = [
@@ -23,55 +34,111 @@ I_AM_CHOICES = [
     (I_AM_ACADEMY, "Academy or Coach"),
 ]
 PROGRAMS = ["Basic", "Intermediate", "Elite Athlete"]
-PILLAR_CHOICES = [(p["slug"], p["name"]) for p in PILLARS]
+PILLAR_SLUGS = {p["slug"] for p in PILLARS}
 
 CONSENT_TEXT = "I agree to be contacted by AlphaMinds about this enquiry."
 GUARDIAN_TEXT = "I am the parent/guardian, or have their permission."
 
 RATE_LIMIT = 5  # successful submissions per network per hour
 RATE_WINDOW = timedelta(hours=1)
+MIN_FILL_SECONDS = 3  # a form submitted faster than this was not filled by a person
+MAX_FORM_AGE_SECONDS = 2 * 60 * 60
+FORM_TS_SALT = "enquire-form"
+
+GENERIC_ERROR = "We could not send this enquiry. Please reload the page and try again."
 
 
 def normalize_program(value):
     """'elite', 'Elite Athlete', 'basic' -> canonical program name, else ''."""
-    v = (value or "").strip().lower()
+    s = (value or "").strip().lower()
     for name in PROGRAMS:
-        if v and name.lower().startswith(v):
+        if s and name.lower().startswith(s):
             return name
     return ""
 
 
-def normalize_pillars(values):
-    valid = {slug for slug, _ in PILLAR_CHOICES}
-    return [v for v in values if v in valid]
+def normalize_pillar(value):
+    return value if value in PILLAR_SLUGS else ""
 
 
-def build_inquiry_types(primary, pillars=(), program=""):
-    types = [primary] + [f"pillar:{s}" for s in pillars]
+def build_inquiry_types(primary, program=""):
+    types = [primary]
     if program:
         types.append(f"program:{program}")
     return types
 
 
-def age_on(dob, today=None):
-    today = today or date.today()
-    return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+def client_ip(request):
+    """Behind nginx the last X-Forwarded-For entry is the address nginx saw (a client cannot forge it)."""
+    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    return xff.split(",")[-1].strip() if xff else request.META.get("REMOTE_ADDR", "")
 
 
 def client_ip_hash(request):
-    """Short salted hash of the client network address: enough for rate limiting, no raw IP stored.
-
-    Behind nginx the last X-Forwarded-For entry is the address nginx saw (a client cannot forge it).
-    """
-    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = xff.split(",")[-1].strip() if xff else request.META.get("REMOTE_ADDR", "")
-    return hashlib.sha256(f"{settings.SECRET_KEY}:{ip}".encode()).hexdigest()[:24]
+    """Short salted hash of the client address: enough for rate limiting, no raw IP stored."""
+    return hashlib.sha256(f"{settings.SECRET_KEY}:{client_ip(request)}".encode()).hexdigest()[:24]
 
 
 def is_rate_limited(ip_hash):
     since = timezone.now() - RATE_WINDOW
-    recent = LeadInquiry.objects.filter(metadata__ip_hash=ip_hash, created_at__gte=since).count()
-    return recent >= RATE_LIMIT
+    return LeadInquiry.objects.filter(metadata__ip_hash=ip_hash, created_at__gte=since).count() >= RATE_LIMIT
+
+
+# ── Bot hardening ─────────────────────────────────────────────────────────────
+
+def new_form_token():
+    return signing.dumps({"t": time.time()}, salt=FORM_TS_SALT)
+
+
+def _token_age(token):
+    """Seconds since the form was rendered, or None if the token is missing, forged or garbled."""
+    try:
+        data = signing.loads(token or "", salt=FORM_TS_SALT)
+        return time.time() - float(data["t"])
+    except (signing.BadSignature, KeyError, TypeError, ValueError):
+        return None
+
+
+def form_token_problem(token):
+    """None if the token is a real, signed, not-too-fast and not-too-old timestamp; else a log reason."""
+    age = _token_age(token)
+    if age is None:
+        return "missing or invalid form timestamp"
+    if age > MAX_FORM_AGE_SECONDS:
+        return "form older than 2 hours"
+    if age < MIN_FILL_SECONDS:
+        return f"submitted in under {MIN_FILL_SECONDS} seconds"
+    return None
+
+
+def keep_or_new_token(token):
+    """After a validation error keep the original timestamp (so the 3 second rule does not restart)."""
+    age = _token_age(token)
+    return token if age is not None and age <= MAX_FORM_AGE_SECONDS else new_form_token()
+
+
+TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+
+
+def turnstile_problem(request):
+    """None if Turnstile passes (or is not configured); else a log reason."""
+    secret = settings.TURNSTILE_SECRET_KEY
+    if not secret or not settings.TURNSTILE_SITE_KEY:
+        logger.warning("Turnstile keys are not set: skipping the bot check (fine for local dev only).")
+        return None
+    token = request.POST.get("cf-turnstile-response", "")
+    if not token:
+        return "no turnstile token"
+    body = urllib.parse.urlencode({"secret": secret, "response": token, "remoteip": client_ip(request)}).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(TURNSTILE_VERIFY_URL, data=body), timeout=5) as resp:
+            result = json.loads(resp.read().decode())
+    except Exception as exc:  # Cloudflare unreachable: do not lock real people out, the other checks still apply
+        logger.error("Turnstile verification could not be reached (%s); letting the request through.", exc)
+        return None
+    if result.get("success"):
+        return None
+    return f"turnstile rejected: {','.join(result.get('error-codes', [])) or 'unknown'}"
 
 
 # ── Contact details (from settings / env) ─────────────────────────────────────
@@ -106,8 +173,13 @@ class TelInput(forms.TextInput):
     input_type = "tel"
 
 
+def _mobile_field(required=True):
+    # Raw input may hold spaces/dashes/+91 (up to 20 chars); clean_* reduces it to 10 digits.
+    return forms.CharField(max_length=20, required=required, widget=TelInput())
+
+
 class _EnquiryBase(forms.ModelForm):
-    """Shared plumbing: honeypot, consent, clean mobile numbers."""
+    """Shared plumbing: honeypot, consent, and the field rules from validation.py."""
 
     # Honeypot: hidden from people by CSS; bots fill it in.
     hp_contact = forms.CharField(required=False, widget=forms.TextInput(attrs={
@@ -115,32 +187,38 @@ class _EnquiryBase(forms.ModelForm):
     consent = forms.BooleanField(required=True, label=CONSENT_TEXT,
                                  error_messages={"required": "Please tick this box so we can contact you."})
 
-    def clean_mobile_number(self):
-        return self._clean_mobile("mobile_number")
-
-    def _clean_mobile(self, name):
-        raw = re.sub(r"[\s\-()]", "", self.cleaned_data.get(name) or "")
-        if raw:
-            india_mobile_validator(raw)
-        return raw
-
     @property
     def honeypot_tripped(self):
         return bool(self.data.get("hp_contact"))
 
-    def _plain(self, name, label, **attrs):
+    def _plain(self, name, label, rule="", **attrs):
         f = self.fields[name]
         f.label = label
+        if rule:
+            attrs["data-rule"] = rule
         f.widget.attrs.update(attrs)
+
+    def clean_email(self):
+        return v.clean_email(self.cleaned_data.get("email"))
+
+    def clean_message(self):
+        return v.clean_message(self.cleaned_data.get("message"))
 
 
 class AthleteEnquiryForm(_EnquiryBase):
     """Athlete or parent of an athlete."""
 
+    mobile_number = _mobile_field()
+    parent_mobile = _mobile_field(required=False)
     parent_name = forms.CharField(required=False, max_length=255)
-    pillars = forms.MultipleChoiceField(required=False, choices=PILLAR_CHOICES, widget=forms.CheckboxSelectMultiple)
+    athlete_sport = forms.ChoiceField(
+        choices=[("", "Select a sport")] + [(s, s) for s in SPORT_CHOICES],
+        error_messages={"required": v.MESSAGES["sport"], "invalid_choice": v.MESSAGES["sport"]},
+    )
+    sport_other = forms.CharField(required=False, max_length=100)
     program = forms.ChoiceField(required=False, choices=[("", "Not sure yet")] + [(p, p) for p in PROGRAMS],
                                 widget=forms.RadioSelect)
+    source_pillar = forms.CharField(required=False, widget=forms.HiddenInput)
     guardian_consent = forms.BooleanField(required=False, label=GUARDIAN_TEXT)
 
     class Meta:
@@ -149,8 +227,6 @@ class AthleteEnquiryForm(_EnquiryBase):
                   "parent_mobile", "message"]
         widgets = {
             "date_of_birth": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-            "mobile_number": TelInput(),
-            "parent_mobile": TelInput(),
             "message": forms.Textarea(attrs={"rows": 4}),
         }
 
@@ -158,25 +234,24 @@ class AthleteEnquiryForm(_EnquiryBase):
         super().__init__(*args, **kwargs)
         self.i_am = i_am
         parent = i_am == I_AM_PARENT
-        self._plain("full_name", "Athlete's full name" if parent else "Full name",
-                    autocomplete="off" if parent else "name", maxlength=255)
-        self._plain("email", "Your email" if parent else "Email", autocomplete="email", inputmode="email")
-        self._plain("mobile_number", "Your mobile number" if parent else "Mobile number",
-                    autocomplete="tel", inputmode="tel", placeholder="98765 43210", maxlength=17)
-        self._plain("date_of_birth", "Athlete's date of birth" if parent else "Date of birth",
-                    autocomplete="bday", max=date.today().isoformat())
-        self._plain("athlete_sport", "Sport", autocomplete="off", placeholder="e.g. Cricket")
-        self._plain("city", "City", autocomplete="address-level2")
-        self._plain("parent_name", "Your name" if parent else "Parent / guardian name",
-                    autocomplete="name" if parent else "off")
-        self._plain("parent_mobile", "Your mobile number" if parent else "Parent / guardian mobile",
-                    autocomplete="tel", inputmode="tel", placeholder="98765 43210", maxlength=17)
-        self._plain("message", "Message (optional)")
-        for name in ("date_of_birth", "athlete_sport", "city"):
-            self.fields[name].required = True
+        self._plain("full_name", "Athlete's full name" if parent else "Full name", "name",
+                    autocomplete="off" if parent else "name", maxlength=v.NAME_MAX)
+        self._plain("email", "Your email" if parent else "Email", "email", autocomplete="email", inputmode="email")
+        self._plain("mobile_number", "Your mobile number" if parent else "Mobile number", "mobile",
+                    autocomplete="tel", inputmode="tel", placeholder="98765 43210", maxlength=20)
+        self._plain("date_of_birth", "Athlete's date of birth" if parent else "Date of birth", "dob",
+                    autocomplete="bday", max=timezone.localdate().isoformat())
+        self._plain("athlete_sport", "Sport", "sport")
+        self._plain("sport_other", "Which sport?", "sport_other", maxlength=v.SPORT_OTHER_MAX, autocomplete="off")
+        self._plain("city", "City", "city", autocomplete="address-level2", maxlength=v.CITY_MAX)
+        self._plain("parent_name", "Your name" if parent else "Parent / guardian name", "name",
+                    autocomplete="name" if parent else "off", maxlength=v.NAME_MAX)
+        self._plain("parent_mobile", "Your mobile number" if parent else "Parent / guardian mobile", "parent_mobile",
+                    autocomplete="tel", inputmode="tel", placeholder="98765 43210", maxlength=20)
+        self._plain("message", "Message (optional)", "message")
+        self.fields["date_of_birth"].required = True
+        self.fields["city"].required = True
         self.fields["message"].required = False
-        self.fields["parent_mobile"].required = False
-        self.fields["parent_name"].required = False
         # A parent fills in their own mobile above, so the separate parent mobile field is not shown.
         if parent:
             del self.fields["parent_mobile"]
@@ -186,27 +261,53 @@ class AthleteEnquiryForm(_EnquiryBase):
         """Used to show the parent block when the form is re-rendered after an error."""
         raw = self.data.get("date_of_birth") if self.is_bound else None
         try:
-            return age_on(date.fromisoformat(raw)) < 18
-        except (TypeError, ValueError):
+            return v.age_on(forms.DateField().to_python(raw)) < 18
+        except (TypeError, ValueError, forms.ValidationError, AttributeError):
             return False
 
+    @property
+    def sport_is_other(self):
+        return self.is_bound and (self.data.get("athlete_sport") or "").lower() == SPORT_OTHER.lower()
+
+    def clean_full_name(self):
+        return v.clean_person_name(self.cleaned_data.get("full_name"))
+
+    def clean_mobile_number(self):
+        return v.clean_mobile(self.cleaned_data.get("mobile_number"))
+
+    def clean_city(self):
+        return v.clean_city(self.cleaned_data.get("city"))
+
     def clean_date_of_birth(self):
-        dob = self.cleaned_data["date_of_birth"]
-        if dob > date.today() or age_on(dob) > 100:
-            raise forms.ValidationError("Enter a valid date of birth.")
-        return dob
+        return v.check_dob(self.cleaned_data.get("date_of_birth"))
+
+    def clean_parent_name(self):
+        name = self.cleaned_data.get("parent_name", "")
+        return v.clean_person_name(name) if name.strip() else ""
 
     def clean_parent_mobile(self):
-        return self._clean_mobile("parent_mobile")
+        raw = self.cleaned_data.get("parent_mobile", "")
+        return v.clean_mobile(raw) if raw.strip() else ""
 
     def clean(self):
         cleaned = super().clean()
+        # sport (needs the optional "Which sport?" text when Other is chosen)
+        choice = cleaned.get("athlete_sport")
+        if choice and "athlete_sport" not in self.errors:
+            try:
+                cleaned["athlete_sport"], self._sport_other = v.clean_sport(choice, cleaned.get("sport_other", ""))
+            except forms.ValidationError as e:
+                self.add_error("sport_other", e)
         dob = cleaned.get("date_of_birth")
-        if dob and age_on(dob) < 18:
-            if not cleaned.get("parent_name", "").strip():
+        if dob and v.age_on(dob) < 18:
+            if not cleaned.get("parent_name"):
                 self.add_error("parent_name", "Parent or guardian name is required for athletes under 18.")
-            if self.i_am != I_AM_PARENT and not cleaned.get("parent_mobile") and "parent_mobile" not in self.errors:
-                self.add_error("parent_mobile", "Parent or guardian mobile is required for athletes under 18.")
+            if self.i_am != I_AM_PARENT:
+                pm = cleaned.get("parent_mobile")
+                if not pm and "parent_mobile" not in self.errors:
+                    self.add_error("parent_mobile", "Parent or guardian mobile is required for athletes under 18.")
+                elif pm and pm == cleaned.get("mobile_number"):
+                    self.add_error("parent_mobile", v.MESSAGES["mobile_same"])
             if not cleaned.get("guardian_consent"):
                 self.add_error("guardian_consent", "Please confirm this so we can proceed for an athlete under 18.")
         return cleaned
@@ -214,19 +315,20 @@ class AthleteEnquiryForm(_EnquiryBase):
     def save(self, request=None, commit=True):
         d = self.cleaned_data
         obj = super().save(commit=False)
-        pillars = normalize_pillars(d.get("pillars", []))
         program = d.get("program", "")
+        obj.athlete_sport = d["athlete_sport"]
         obj.inquiry_type = LeadInquiryType.ATHLETE_ENQUIRY
-        obj.inquiry_types = build_inquiry_types(obj.inquiry_type, pillars, program)
+        obj.inquiry_types = build_inquiry_types(obj.inquiry_type, program)
         if self.i_am == I_AM_PARENT:
             obj.parent_mobile = obj.mobile_number
         now = timezone.now().isoformat()
         obj.metadata = {
             "source": "website_enquire",
             "i_am": self.i_am,
-            "pillars": pillars,
             "program": program,
-            "parent_name": d.get("parent_name", "").strip(),
+            "source_pillar": normalize_pillar(d.get("source_pillar", "")),
+            "sport_other": bool(getattr(self, "_sport_other", False)),
+            "parent_name": d.get("parent_name", ""),
             "consent": {"agreed": True, "text": CONSENT_TEXT, "at": now},
             **({"guardian_consent": {"agreed": True, "text": GUARDIAN_TEXT, "at": now}}
                if d.get("guardian_consent") else {}),
@@ -240,33 +342,49 @@ class AthleteEnquiryForm(_EnquiryBase):
 class AcademyEnquiryForm(_EnquiryBase):
     i_am = I_AM_ACADEMY
 
+    mobile_number = _mobile_field()
+
     class Meta:
         model = LeadInquiry
         fields = ["academy_name", "contact_person_name", "designation", "academy_city", "athlete_count",
                   "email", "mobile_number", "message"]
-        widgets = {"mobile_number": TelInput(), "message": forms.Textarea(attrs={"rows": 4})}
+        widgets = {"message": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, **kwargs):
         kwargs.pop("i_am", None)
         super().__init__(*args, **kwargs)
-        self._plain("academy_name", "Academy name", autocomplete="organization")
-        self._plain("contact_person_name", "Contact person", autocomplete="name")
-        self._plain("designation", "Designation", autocomplete="organization-title", placeholder="e.g. Head Coach")
-        self._plain("academy_city", "City", autocomplete="address-level2")
-        self._plain("athlete_count", "Number of athletes", inputmode="numeric", min=1)
-        self._plain("email", "Email", autocomplete="email", inputmode="email")
-        self._plain("mobile_number", "Mobile number", autocomplete="tel", inputmode="tel",
-                    placeholder="98765 43210", maxlength=17)
-        self._plain("message", "Message (optional)")
+        self._plain("academy_name", "Academy name", "text", autocomplete="organization", maxlength=v.TEXT_MAX)
+        self._plain("contact_person_name", "Contact person", "name", autocomplete="name", maxlength=v.NAME_MAX)
+        self._plain("designation", "Designation", "text", autocomplete="organization-title",
+                    placeholder="e.g. Head Coach", maxlength=v.TEXT_MAX)
+        self._plain("academy_city", "City", "city", autocomplete="address-level2", maxlength=v.CITY_MAX)
+        self._plain("athlete_count", "Number of athletes", "count", inputmode="numeric",
+                    min=v.ATHLETES_MIN, max=v.ATHLETES_MAX)
+        self._plain("email", "Email", "email", autocomplete="email", inputmode="email")
+        self._plain("mobile_number", "Mobile number", "mobile", autocomplete="tel", inputmode="tel",
+                    placeholder="98765 43210", maxlength=20)
+        self._plain("message", "Message (optional)", "message")
         for name in ("academy_name", "contact_person_name", "designation", "academy_city", "athlete_count"):
             self.fields[name].required = True
         self.fields["message"].required = False
 
+    def clean_academy_name(self):
+        return v.clean_plain_text(self.cleaned_data.get("academy_name"))
+
+    def clean_contact_person_name(self):
+        return v.clean_person_name(self.cleaned_data.get("contact_person_name"))
+
+    def clean_designation(self):
+        return v.clean_plain_text(self.cleaned_data.get("designation"))
+
+    def clean_academy_city(self):
+        return v.clean_city(self.cleaned_data.get("academy_city"))
+
+    def clean_mobile_number(self):
+        return v.clean_mobile(self.cleaned_data.get("mobile_number"))
+
     def clean_athlete_count(self):
-        n = self.cleaned_data["athlete_count"]
-        if n is not None and n < 1:
-            raise forms.ValidationError("Enter the number of athletes.")
-        return n
+        return v.clean_athlete_count(self.cleaned_data.get("athlete_count"))
 
     def save(self, request=None, commit=True):
         obj = super().save(commit=False)

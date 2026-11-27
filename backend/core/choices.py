@@ -67,3 +67,15 @@ class AthleteLevelChoices(models.TextChoices):
     INTERMEDIATE = "intermediate", "Intermediate"
     ADVANCED = "advanced", "Advanced"
     ELITE = "elite", "Elite"
+
+
+# Sports offered on the public enquiry form and /api/v1/leads/ (single source of truth).
+# Alphabetical, with "Other" last (it needs a free-text name).
+SPORT_OTHER = "Other"
+SPORTS = [
+    "Archery", "Athletics", "Badminton", "Basketball", "Boxing", "Chess", "Cricket", "Cycling",
+    "Esports", "Football", "Golf", "Gymnastics", "Hockey", "Judo", "Kabaddi", "Karate", "Pickleball",
+    "Shooting", "Skating", "Squash", "Swimming", "Table Tennis", "Taekwondo", "Tennis",
+    "Volleyball", "Wrestling",
+]
+SPORT_CHOICES = SPORTS + [SPORT_OTHER]

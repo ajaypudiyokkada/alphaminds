@@ -1248,14 +1248,14 @@ a.pillar-card:focus-visible { outline: 3px solid #06c8d4; outline-offset: 3px; }
 .field-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 18px; }
 .field label { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; color: #e6e7f0; }
 .field abbr { color: var(--cyan); text-decoration: none; }
-.field input, .field textarea {
+.field input, .field textarea, .field select {
   width: 100%; min-height: 50px; padding: 12px 14px; font: inherit; font-size: 16px; /* 16px stops iOS zoom */
   color: #fff; background: #0c0d11; border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px;
 }
 .field textarea { min-height: 110px; resize: vertical; }
 .field input::placeholder, .field textarea::placeholder { color: #7d7e92; }
-.field input:focus, .field textarea:focus { outline: 2px solid var(--cyan); outline-offset: 1px; border-color: var(--cyan); }
-.field.has-error input, .field.has-error textarea { border-color: #ff7a8a; }
+.field input:focus, .field textarea:focus, .field select:focus { outline: 2px solid var(--cyan); outline-offset: 1px; border-color: var(--cyan); }
+.field.has-error input, .field.has-error textarea, .field.has-error select { border-color: #ff7a8a; }
 .field-error { color: #ff9aa7; font-size: 14px; margin: 6px 0 0; }
 .form-alert { background: #3a1820; border: 1px solid #ff7a8a; border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; font-size: 15px; }
 
@@ -1308,3 +1308,20 @@ a.pillar-card:focus-visible { outline: 3px solid #06c8d4; outline-offset: 3px; }
   .enquire-layout .contact-card { position: sticky; top: 100px; }
   .contact-page { grid-template-columns: minmax(280px, 1fr) 1.2fr; gap: 48px; }
 }
+
+/* live validation states */
+.field select { appearance: none; padding-right: 40px; cursor: pointer;
+  background: #0c0d11 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%238a8b9e' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center; }
+.field.is-valid input, .field.is-valid select { border-color: #3ddc97; }
+.field.is-valid input:not([type=date]) { padding-right: 42px;
+  background: #0c0d11 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='%233ddc97' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center; }
+.field-live { margin: 6px 0 0; font-size: 14px; min-height: 0; }
+.field-live:empty { display: none; }
+.field-suggest { color: #ffd479; }
+.suggest-btn { background: none; border: 0; color: var(--cyan); text-decoration: underline; font: inherit; cursor: pointer; padding: 6px 4px; min-height: 36px; }
+.field-count { margin: 6px 0 0; font-size: 13px; color: #9a9bb0; text-align: right; }
+.field-count.is-over { color: #ff9aa7; }
+.enquire-submit:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); transform: none; }
+.turnstile-slot { margin: 0 0 18px; min-height: 65px; }
+.enquire-panel [hidden] { display: none !important; }
+.sport-other { grid-column: 1 / -1; }

@@ -23,6 +23,8 @@ env = environ.Env(
     CONTACT_ADDRESS=(str, ''),
     CONTACT_MAPS_URL=(str, ''),
     CONTACT_HOURS=(str, ''),
+    TURNSTILE_SITE_KEY=(str, ''),
+    TURNSTILE_SECRET_KEY=(str, ''),
 )
 environ.Env.read_env(BASE_DIR / '.env')
 
@@ -149,6 +151,7 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_RATES": {"lead_create": "5/hour"},
 }
 
 SPECTACULAR_SETTINGS = {
@@ -190,3 +193,7 @@ CONTACT_WHATSAPP = env('CONTACT_WHATSAPP')  # digits with country code, e.g. 919
 CONTACT_ADDRESS = env('CONTACT_ADDRESS')
 CONTACT_MAPS_URL = env('CONTACT_MAPS_URL')
 CONTACT_HOURS = env('CONTACT_HOURS')
+
+# ── Cloudflare Turnstile (bot check on /enquire/). Both empty = check skipped, with a warning (local dev) ──
+TURNSTILE_SITE_KEY = env('TURNSTILE_SITE_KEY')
+TURNSTILE_SECRET_KEY = env('TURNSTILE_SECRET_KEY')

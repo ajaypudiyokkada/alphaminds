@@ -1,3 +1,4 @@
+import logging
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers as drf_serializers
 from rest_framework import status
@@ -9,7 +10,10 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.forms import PasswordResetForm
 
 from assessments.models import AssessmentSession
+from rest_framework.throttling import AnonRateThrottle
+
 from frontend.models import LeadInquiry
+from frontend.validation import content_bot_reason
 
 from .serializers import (
     AssessmentSessionDetailSerializer,
@@ -217,8 +221,13 @@ class AthleteSessionDetailView(APIView):
 
 # ── Lead Inquiry ──────────────────────────────────────────────────────────────
 
+class LeadCreateThrottle(AnonRateThrottle):
+    scope = "lead_create"  # rate in settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+
+
 class LeadInquiryCreateView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [LeadCreateThrottle]
 
     @extend_schema(
         request=LeadInquirySerializer,
@@ -227,6 +236,10 @@ class LeadInquiryCreateView(APIView):
     def post(self, request):
         serializer = LeadInquirySerializer(data=request.data)
         if serializer.is_valid():
+            reason = content_bot_reason(serializer.validated_data.get("email"), serializer.validated_data.get("message"))
+            if reason:
+                logging.getLogger("frontend.enquiry").warning("API lead rejected (%s)", reason)
+                return Response({"detail": "We could not send this enquiry."}, status=status.HTTP_400_BAD_REQUEST)
             serializer.save(metadata={"source": "mobile_app"})
             return Response(
                 {"detail": "Your enquiry has been received. Our team will be in touch shortly."},

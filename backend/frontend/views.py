@@ -30,17 +30,27 @@ from .forms import (
 )
 from urllib.parse import urlencode
 
+from django.conf import settings
+import logging
+
 from .enquiry import (
+    GENERIC_ERROR,
     I_AM_ACADEMY,
     I_AM_CHOICES,
-    PILLAR_CHOICES,
     build_form,
     client_ip_hash,
     contact_details,
+    form_token_problem,
     is_rate_limited,
-    normalize_pillars,
+    keep_or_new_token,
+    new_form_token,
+    normalize_pillar,
     normalize_program,
+    turnstile_problem,
 )
+from .validation import content_bot_reason, js_rules
+
+logger = logging.getLogger("frontend.enquiry")
 
 
 
@@ -669,8 +679,12 @@ def contact_page_view(request):
 def enquire_view(request):
     """Public enquiry page. Step 1 picks who the visitor is; step 2 is the form for that choice.
 
-    GET ?i_am=athlete|parent|academy shows the form; ?program=... and ?pillar=<slug> pre-select options.
-    HTMX requests (step switch and submit) get just the panel, plain requests get the whole page.
+    GET ?i_am=athlete|parent|academy shows the form; ?program=... pre-selects the program and
+    ?pillar=<slug> is kept as hidden tracking only. HTMX requests (step switch and submit) get just
+    the panel, plain requests get the whole page.
+
+    Bot rejections (honeypot, timestamp, Turnstile, links/HTML, disposable email) all answer with the same
+    generic message; the reason is only logged.
     """
     is_htmx = request.headers.get("HX-Request") == "true"
     src = request.POST if request.method == "POST" else request.GET
@@ -678,38 +692,54 @@ def enquire_view(request):
     if i_am not in {k for k, _ in I_AM_CHOICES}:
         i_am = ""
     program = normalize_program(request.GET.get("program") or src.get("program"))
-    pillar = request.GET.get("pillar", "")
-    pillars = normalize_pillars([pillar]) if pillar else []
+    pillar = normalize_pillar(request.GET.get("pillar") or src.get("source_pillar", ""))
     contact = contact_details()
     ctx = {
         "contact": contact,
         "i_am": i_am,
         "i_am_choices": I_AM_CHOICES,
-        "pillar_names": [name for slug, name in PILLAR_CHOICES if slug in pillars],
         "program_name": program,
-        "carry": urlencode({k: v for k, v in (("program", program), ("pillar", pillars[0] if pillars else "")) if v}),
+        "carry": urlencode({k: val for k, val in (("program", program), ("pillar", pillar)) if val}),
+        "rules": js_rules(),
+        "turnstile_site_key": settings.TURNSTILE_SITE_KEY,
+        "form_ts": new_form_token(),
     }
     status = 200
+
+    def bot(reason):
+        logger.warning("Enquiry rejected (%s) ip_hash=%s", reason, client_ip_hash(request))
+        form.add_error(None, GENERIC_ERROR)
+        ctx["form_ts"] = keep_or_new_token(request.POST.get("form_ts"))
+        return 400
 
     if request.method == "POST" and i_am:
         form = build_form(i_am, request.POST)
         ctx["form"] = form
-        if form.honeypot_tripped:
-            form.add_error(None, "We could not send this enquiry. Please try again.")
-            status = 400
+        ctx["form_ts"] = keep_or_new_token(request.POST.get("form_ts"))
+        reason = (
+            ("honeypot filled" if form.honeypot_tripped else None)
+            or form_token_problem(request.POST.get("form_ts"))
+            or turnstile_problem(request)
+        )
+        if reason:
+            status = bot(reason)
         elif is_rate_limited(client_ip_hash(request)):
             form.add_error(None, "Too many enquiries from your network just now. Please try again in a while, "
                                  "or reach us on WhatsApp.")
             status = 429
         elif form.is_valid():
-            form.save(request=request)
-            ctx["done"] = True
-            ctx["wa_url"] = contact["whatsapp"]["href"] if contact["whatsapp"] else ""
-            ctx.pop("form")
+            reason = content_bot_reason(form.cleaned_data.get("email"), form.cleaned_data.get("message"))
+            if reason:
+                status = bot(reason)
+            else:
+                form.save(request=request)
+                ctx["done"] = True
+                ctx["wa_url"] = contact["whatsapp"]["href"] if contact["whatsapp"] else ""
+                ctx.pop("form")
         else:
             status = 400
     elif i_am:
-        initial = {"program": program, "pillars": pillars} if i_am != I_AM_ACADEMY else None
+        initial = {"program": program, "source_pillar": pillar} if i_am != I_AM_ACADEMY else None
         ctx["form"] = build_form(i_am, initial=initial)
 
     template = "landing/_enquire_panel.html" if is_htmx else "landing/enquire.html"

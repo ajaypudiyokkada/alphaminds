@@ -98,19 +98,23 @@ Request:
   "date_of_birth": date | null,   // must be 0-120 years ago
   "parent_mobile": string,        // required when date_of_birth makes the person under 18
   "pincode": string, "city": string, "state": string,
-  "athlete_sport": string, "academy_name": string, "academy_city": string,
+  "athlete_sport": string,        // must be one of the sport list below (case-insensitive) or "Other"
+  "sport_other": string,          // required when athlete_sport is "Other": letters/spaces, max 50
+  "academy_name": string, "academy_city": string,
   "contact_person_name": string, "designation": string, "athlete_count": int | null,
   "message": string,
   // optional, same fields as the website /enquire/ page (all new, old clients can ignore them):
   "i_am": "athlete" | "parent" | "academy",   // if inquiry_types is omitted it becomes athlete_enquiry or academy_partnership
-  "pillars": [ "personality-growth" | "cognitive-performance" | "emotional-regulation"
-             | "adaptability-resilience" | "social-connectedness" ],
   "program": "Basic" | "Intermediate" | "Elite Athlete" | "",
   "parent_name": string,
   "consent": boolean                           // true stores consent plus a timestamp in metadata
 }
 ```
-Everything except the four required fields is optional (`inquiry_types` can be left out when `i_am` is sent). `pillars` and `program` are appended to the stored `inquiry_types` as `pillar:<slug>` and `program:<name>`; `i_am`, `parent_name` and consent go to `metadata`. `inquiry_type` is derived from the first `inquiry_types` entry and is not accepted as input.
+Everything except the four required fields is optional (`inquiry_types` can be left out when `i_am` is sent). `program` is appended to the stored `inquiry_types` as `program:<name>`; `i_am`, `parent_name` and consent go to `metadata`. A `pillars` field, if sent, is ignored.
+
+**Sports:** Archery, Athletics, Badminton, Basketball, Boxing, Chess, Cricket, Cycling, Esports, Football, Golf, Gymnastics, Hockey, Judo, Kabaddi, Karate, Pickleball, Shooting, Skating, Squash, Swimming, Table Tennis, Taekwondo, Tennis, Volleyball, Wrestling, Other (single source: `core/choices.py`). Any other `athlete_sport` value returns 400 `{ "athlete_sport": ["Choose a sport."] }`. Omitting `athlete_sport` is still allowed.
+
+**Limits:** this endpoint is throttled to 5 requests per hour per client address (429). A disposable email domain, more than one link or any HTML in `message` returns 400 `{ "detail": "We could not send this enquiry." }`. `inquiry_type` is derived from the first `inquiry_types` entry and is not accepted as input.
 
 201: `{ "detail": "Your enquiry has been received. Our team will be in touch shortly." }`
 400: `{ "<field>": ["<message>"] }`

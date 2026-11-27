@@ -12,10 +12,8 @@
   </div>
 {% elif not i_am %}
   <h2 class="enquire-step">Step 1 of 2 · I am</h2>
-  {% if program_name or pillar_names %}
-  <p class="enquire-picked">Enquiring about:
-    {% if program_name %}<strong>{{ program_name }}</strong> program{% endif %}{% if program_name and pillar_names %} · {% endif %}{% for n in pillar_names %}<strong>{{ n }}</strong>{% endfor %}
-  </p>
+  {% if program_name %}
+  <p class="enquire-picked">Enquiring about: <strong>{{ program_name }}</strong> program</p>
   {% endif %}
   <div class="role-grid">
     {% for key, label in i_am_choices %}
@@ -37,7 +35,10 @@
   <form class="enquire-form" method="post" action="{% url 'frontend:enquire' %}" novalidate
         hx-post="{% url 'frontend:enquire' %}" hx-target="#enquire-panel" hx-swap="outerHTML">
     {% csrf_token %}
+    {{ rules|json_script:"enquire-rules" }}
     <input type="hidden" name="i_am" value="{{ i_am }}">
+    <input type="hidden" name="form_ts" value="{{ form_ts }}">
+    <input type="hidden" name="source_pillar" value="{{ form.source_pillar.value|default:'' }}">
     {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
     {% if form.errors and not form.non_field_errors %}<div class="form-alert" role="alert">Please check the highlighted fields.</div>{% endif %}
 
@@ -59,6 +60,9 @@
         {% include "landing/_field.html" with field=form.mobile_number %}
         {% include "landing/_field.html" with field=form.date_of_birth %}
         {% include "landing/_field.html" with field=form.athlete_sport %}
+        <div class="field--wide sport-other" data-other {% if not form.sport_is_other %}hidden{% endif %}>
+          {% include "landing/_field.html" with field=form.sport_other %}
+        </div>
         {% include "landing/_field.html" with field=form.city wide=True %}
       </div>
 
@@ -70,12 +74,6 @@
         </div>
       </div>
 
-      <fieldset class="chip-group">
-        <legend>Interested in <small>(choose any)</small></legend>
-        <div class="chips">
-          {% for opt in form.pillars %}<label class="chip">{{ opt.tag }}<span>{{ opt.choice_label }}</span></label>{% endfor %}
-        </div>
-      </fieldset>
       <fieldset class="chip-group">
         <legend>Program</legend>
         <div class="chips">
@@ -96,6 +94,8 @@
       </div>
       {% endif %}
     </div>
+
+    {% if turnstile_site_key %}<div class="turnstile-slot" data-sitekey="{{ turnstile_site_key }}"></div>{% endif %}
 
     <div class="hp" aria-hidden="true"><label>Leave this field empty {{ form.hp_contact }}</label></div>
 
