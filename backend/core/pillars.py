@@ -166,7 +166,7 @@ PILLARS = [
         # No progress measures defined yet: the "How we track progress" section is hidden on the page.
         "how_we_track": [],
         "image": "landing/images/pillar-social.webp",
-        "image_alt": "Athletes supporting one another",
+        "image_alt": "Five young athletes from different sports laughing together in a team huddle",
         "accent": "#8b5cf6",
         "icon": (
             '<circle cx="12" cy="13" r="2"/><path d="M8 21v-1a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1"/>'
