@@ -1,0 +1,5 @@
+<div class="field{% if wide %} field--wide{% endif %}{% if field.errors %} has-error{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <abbr title="required">*</abbr>{% endif %}</label>
+  {{ field }}
+  {% for e in field.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+</div>

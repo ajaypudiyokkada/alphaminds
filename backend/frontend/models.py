@@ -9,6 +9,8 @@ class LeadInquiryType(models.TextChoices):
     ATHLETE_COGNITIVE_VISION = "athlete_cognitive_vision", "Athlete - Cognitive Vision Evaluation"
     ATHLETE_EMOTIONAL_REGULATION = "athlete_emotional_regulation", "Athlete - Emotional Regulation Program"
     ACADEMY_PARTNERSHIP = "academy_partnership", "Academy - Explore Alpha Minds"
+    # Website /enquire/ form (athlete or parent). Pillar and program choices live in inquiry_types/metadata.
+    ATHLETE_ENQUIRY = "athlete_enquiry", "Athlete / Parent - General enquiry"
 
 
 class GenderChoice(models.TextChoices):

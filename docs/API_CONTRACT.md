@@ -89,7 +89,8 @@ Request:
 ```
 {
   "inquiry_types": [ "athlete_mental_toughness" | "athlete_cognitive_vision"
-                   | "athlete_emotional_regulation" | "academy_partnership" ],   // required, min 1
+                   | "athlete_emotional_regulation" | "academy_partnership"
+                   | "athlete_enquiry" ],   // required, min 1 (optional when i_am is sent)
   "full_name": string,            // required
   "email": string,                // required
   "mobile_number": string,        // required, valid Indian mobile number
@@ -97,12 +98,23 @@ Request:
   "date_of_birth": date | null,   // must be 0-120 years ago
   "parent_mobile": string,        // required when date_of_birth makes the person under 18
   "pincode": string, "city": string, "state": string,
-  "athlete_sport": string, "academy_name": string, "academy_city": string,
+  "athlete_sport": string,        // a sport from the list below (case-insensitive); anything else is saved as "Other" + this text
+  "sport_other": string,          // text to store when athlete_sport is "Other" (letters/spaces, max 50)
+  "academy_name": string, "academy_city": string,
   "contact_person_name": string, "designation": string, "athlete_count": int | null,
-  "message": string
+  "message": string,
+  // optional, same fields as the website /enquire/ page (all new, old clients can ignore them):
+  "i_am": "athlete" | "parent" | "academy",   // if inquiry_types is omitted it becomes athlete_enquiry or academy_partnership
+  "program": "Basic" | "Intermediate" | "Elite Athlete" | "",
+  "parent_name": string,
+  "consent": boolean                           // true stores consent plus a timestamp in metadata
 }
 ```
-Everything except the four required fields is optional. `inquiry_type` is derived from the first `inquiry_types` entry and is not accepted as input.
+Everything except the four required fields is optional (`inquiry_types` can be left out when `i_am` is sent). `program` is appended to the stored `inquiry_types` as `program:<name>`; `i_am`, `parent_name` and consent go to `metadata`. A `pillars` field, if sent, is ignored. `inquiry_type` is derived from the first `inquiry_types` entry and is not accepted as input.
+
+**Sports:** Archery, Athletics, Badminton, Basketball, Boxing, Chess, Cricket, Cycling, Esports, Football, Golf, Gymnastics, Hockey, Judo, Kabaddi, Karate, Pickleball, Shooting, Skating, Squash, Swimming, Table Tennis, Taekwondo, Tennis, Volleyball, Wrestling, Other (single source: `core/choices.py`). A value that is not in the list is never rejected: it is saved as the sport "Other" with the sent text (letters and spaces only, cut to 50 characters; `"Other"` alone if nothing usable is left). Omitting `athlete_sport` is still allowed.
+
+**Limits:** at most 5 saved enquiries per hour per client network, shared with the website form (429 `{ "detail": ... }`); a DRF throttle of 5 requests per hour per address is kept as a backup. A disposable email domain, more than one link or any HTML in `message` returns 400 `{ "detail": "We could not send this enquiry." }`.
 
 201: `{ "detail": "Your enquiry has been received. Our team will be in touch shortly." }`
 400: `{ "<field>": ["<message>"] }`

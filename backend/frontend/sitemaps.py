@@ -12,6 +12,7 @@ class StaticPagesSitemap(Sitemap):
     # (url name, priority)
     _pages = [
         ("frontend:home", 1.0),
+        ("frontend:enquire", 0.8),
         ("frontend:contact_page", 0.6),
         # TODO: add back when real policy text is published
         # ("frontend:privacy", 0.3),

@@ -3,6 +3,9 @@ from rest_framework import serializers
 
 from athletes.models import Athlete, AthleteEnrollment
 from assessments.models import AssessmentMetricValue, AssessmentSession
+from core.choices import SPORT_OTHER
+from frontend import validation as lead_rules
+from frontend.enquiry import PROGRAMS
 from frontend.models import LeadInquiry, LeadInquiryType
 
 
@@ -139,16 +142,30 @@ class AssessmentSessionDetailSerializer(serializers.ModelSerializer):
 # ── Lead Inquiry ──────────────────────────────────────────────────────────────
 
 class LeadInquirySerializer(serializers.ModelSerializer):
+    # Required unless `i_am` is sent (then it is derived).
     inquiry_types = serializers.ListField(
         child=serializers.ChoiceField(choices=LeadInquiryType.values),
         min_length=1,
+        required=False,
     )
+    # Optional website-style fields. Stored in inquiry_types / metadata, not as columns.
+    i_am = serializers.ChoiceField(choices=["athlete", "parent", "academy"], required=False, write_only=True)
+    program = serializers.ChoiceField(choices=PROGRAMS, required=False, allow_blank=True, write_only=True)
+    parent_name = serializers.CharField(required=False, allow_blank=True, max_length=255, write_only=True)
+    consent = serializers.BooleanField(required=False, write_only=True)
+    # athlete_sport must be from core/choices.py SPORT_CHOICES (case-insensitive); "Other" needs sport_other.
+    sport_other = serializers.CharField(required=False, allow_blank=True, max_length=100, write_only=True)
 
     class Meta:
         model = LeadInquiry
         fields = [
             "inquiry_type",
             "inquiry_types",
+            "i_am",
+            "program",
+            "parent_name",
+            "consent",
+            "sport_other",
             "full_name",
             "email",
             "mobile_number",
@@ -180,10 +197,23 @@ class LeadInquirySerializer(serializers.ModelSerializer):
         from datetime import date
 
         types = attrs.get("inquiry_types", [])
+        i_am = attrs.get("i_am")
+        if not types and i_am:
+            types = [LeadInquiryType.ACADEMY_PARTNERSHIP if i_am == "academy" else LeadInquiryType.ATHLETE_ENQUIRY]
         if not types:
             raise serializers.ValidationError({"inquiry_types": "Select at least one interest."})
 
         attrs["inquiry_type"] = types[0]
+        if attrs.get("program"):
+            program_type = f"program:{attrs['program']}"
+            attrs["inquiry_types"] = types + ([program_type] if program_type not in types else [])
+
+        # A sport outside the list is saved as Other + the sent text (see validation.coerce_sport); never a 400.
+        sport = attrs.get("athlete_sport", "")
+        if sport.strip() or attrs.get("sport_other"):
+            attrs["athlete_sport"], is_other = lead_rules.coerce_sport(sport or SPORT_OTHER, attrs.get("sport_other", ""))
+            if is_other:
+                attrs["sport_other_used"] = True
 
         dob = attrs.get("date_of_birth")
         if dob:
@@ -197,3 +227,18 @@ class LeadInquirySerializer(serializers.ModelSerializer):
                 )
 
         return attrs
+
+    def create(self, validated_data):
+        from django.utils import timezone
+
+        meta = dict(validated_data.pop("metadata", {}))
+        if validated_data.pop("sport_other_used", False):
+            meta["sport_other"] = True
+        validated_data.pop("sport_other", None)
+        for key in ("i_am", "program", "parent_name"):
+            value = validated_data.pop(key, None)
+            if value:
+                meta[key] = value
+        if validated_data.pop("consent", False):
+            meta["consent"] = {"agreed": True, "at": timezone.now().isoformat()}
+        return super().create({**validated_data, "metadata": meta})

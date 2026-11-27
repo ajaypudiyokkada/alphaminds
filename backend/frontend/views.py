@@ -24,13 +24,33 @@ from kpis.models import KPIDomain, KPIFramework, KPIProtocol
 from sports.models import Sport
 
 from .forms import (
-    AcademyLeadInquiryForm,
-    AthleteLeadInquiryForm,
     AssessmentSessionCreateForm,
     DynamicMetricValueForm,
     StaffAthleteCreateForm
 )
-from .models import LeadInquiryType
+from urllib.parse import urlencode
+
+from django.conf import settings
+import logging
+
+from .enquiry import (
+    GENERIC_ERROR,
+    I_AM_ACADEMY,
+    I_AM_CHOICES,
+    build_form,
+    client_ip_hash,
+    contact_details,
+    form_token_problem,
+    is_rate_limited,
+    keep_or_new_token,
+    new_form_token,
+    normalize_pillar,
+    normalize_program,
+    turnstile_problem,
+)
+from .validation import content_bot_reason, js_rules
+
+logger = logging.getLogger("frontend.enquiry")
 
 
 
@@ -652,112 +672,79 @@ def terms_page_view(request):
 
 
 def contact_page_view(request):
-    """Full-page enquiry form (used by the landing page "Enquire Now" buttons).
+    """Public 'Get in touch' page (landing design). Details come from CONTACT_* settings."""
+    return render(request, "landing/contact.html", {"contact": contact_details()})
 
-    Reuses the same forms, field partial and HTMX submit endpoint as the modal.
-    ?program=... is accepted but not used yet.
+
+def enquire_view(request):
+    """Public enquiry page. Step 1 picks who the visitor is; step 2 is the form for that choice.
+
+    GET ?i_am=athlete|parent|academy shows the form; ?program=... pre-selects the program and
+    ?pillar=<slug> is kept as hidden tracking only. HTMX requests (step switch and submit) get just
+    the panel, plain requests get the whole page.
+
+    Bot rejections (honeypot, timestamp, Turnstile, links/HTML, disposable email) all answer with the same
+    generic message; the reason is only logged.
     """
-    inquiry_type = request.GET.get("inquiry_type")
-    athlete_types = {
-        LeadInquiryType.ATHLETE_MENTAL_TOUGHNESS,
-        LeadInquiryType.ATHLETE_COGNITIVE_VISION,
-        LeadInquiryType.ATHLETE_EMOTIONAL_REGULATION,
+    is_htmx = request.headers.get("HX-Request") == "true"
+    src = request.POST if request.method == "POST" else request.GET
+    i_am = src.get("i_am", "")
+    if i_am not in {k for k, _ in I_AM_CHOICES}:
+        i_am = ""
+    program = normalize_program(request.GET.get("program") or src.get("program"))
+    pillar = normalize_pillar(request.GET.get("pillar") or src.get("source_pillar", ""))
+    contact = contact_details()
+    ctx = {
+        "contact": contact,
+        "i_am": i_am,
+        "i_am_choices": I_AM_CHOICES,
+        "program_name": program,
+        "carry": urlencode({k: val for k, val in (("program", program), ("pillar", pillar)) if val}),
+        "rules": js_rules(),
+        "turnstile_site_key": settings.TURNSTILE_SITE_KEY,
+        "form_ts": new_form_token(),
     }
-    if inquiry_type == LeadInquiryType.ACADEMY_PARTNERSHIP:
-        form = AcademyLeadInquiryForm(inquiry_type=inquiry_type)
-    else:
-        if inquiry_type not in athlete_types:
-            inquiry_type = LeadInquiryType.ATHLETE_MENTAL_TOUGHNESS
-        form = AthleteLeadInquiryForm(inquiry_type=inquiry_type)
-    return render(
-        request,
-        "frontend/contact_page.html",
-        {
-            "form": form,
-            "inquiry_type": inquiry_type,
-            "form_title": dict(LeadInquiryType.choices).get(inquiry_type, "Inquiry"),
-        },
-    )
+    status = 200
 
+    def bot(reason):
+        logger.warning("Enquiry rejected (%s) ip_hash=%s", reason, client_ip_hash(request))
+        form.add_error(None, GENERIC_ERROR)
+        ctx["form_ts"] = keep_or_new_token(request.POST.get("form_ts"))
+        return 400
 
-def contact_form_partial(request):
-    inquiry_type = request.GET.get("inquiry_type") or request.POST.get("inquiry_type")
-
-    athlete_types = {
-        LeadInquiryType.ATHLETE_MENTAL_TOUGHNESS,
-        LeadInquiryType.ATHLETE_COGNITIVE_VISION,
-        LeadInquiryType.ATHLETE_EMOTIONAL_REGULATION,
-    }
-
-    if inquiry_type in athlete_types:
-        form = AthleteLeadInquiryForm(inquiry_type=inquiry_type)
-        form_title = dict(LeadInquiryType.choices).get(inquiry_type, "Athlete Inquiry")
-    elif inquiry_type == LeadInquiryType.ACADEMY_PARTNERSHIP:
-        form = AcademyLeadInquiryForm(inquiry_type=inquiry_type)
-        form_title = dict(LeadInquiryType.choices).get(inquiry_type, "Academy Inquiry")
-    else:
-        raise Http404("Invalid inquiry type.")
-
-    return render(
-        request,
-        "frontend/partials/contact_modal.html",
-        {
-            "form": form,
-            "inquiry_type": inquiry_type,
-            "form_title": form_title,
-        },
-    )
-
-
-def submit_contact_form(request):
-    if request.method != "POST":
-        raise Http404("Invalid request method.")
-
-    inquiry_type = request.POST.get("inquiry_type")
-
-    athlete_types = {
-        LeadInquiryType.ATHLETE_MENTAL_TOUGHNESS,
-        LeadInquiryType.ATHLETE_COGNITIVE_VISION,
-        LeadInquiryType.ATHLETE_EMOTIONAL_REGULATION,
-    }
-
-    if inquiry_type in athlete_types:
-        form = AthleteLeadInquiryForm(request.POST, inquiry_type=inquiry_type)
-    elif inquiry_type == LeadInquiryType.ACADEMY_PARTNERSHIP:
-        form = AcademyLeadInquiryForm(request.POST, inquiry_type=inquiry_type)
-    else:
-        raise Http404("Invalid inquiry type.")
-
-    if form.is_valid():
-        lead = form.save(commit=False)
-        lead.metadata = {
-            "source": "website_homepage",
-            "submitted_from": "program_ctas",
-        }
-        lead.save()
-
-        return render(
-            request,
-            "frontend/partials/contact_form_success.html",
-            {
-                "success_message": "Thank you. Your enquiry has been received. Our team will connect with you shortly.",
-            },
+    if request.method == "POST" and i_am:
+        form = build_form(i_am, request.POST)
+        ctx["form"] = form
+        ctx["form_ts"] = keep_or_new_token(request.POST.get("form_ts"))
+        reason = (
+            ("honeypot filled" if form.honeypot_tripped else None)
+            or form_token_problem(request.POST.get("form_ts"))
+            or turnstile_problem(request)
         )
+        if reason:
+            status = bot(reason)
+        elif is_rate_limited(client_ip_hash(request)):
+            form.add_error(None, "Too many enquiries from your network just now. Please try again in a while, "
+                                 "or reach us on WhatsApp.")
+            status = 429
+        elif form.is_valid():
+            reason = content_bot_reason(form.cleaned_data.get("email"), form.cleaned_data.get("message"))
+            if reason:
+                status = bot(reason)
+            else:
+                form.save(request=request)
+                ctx["done"] = True
+                ctx["wa_url"] = contact["whatsapp"]["href"] if contact["whatsapp"] else ""
+                ctx.pop("form")
+        else:
+            status = 400
+    elif i_am:
+        initial = {"program": program, "source_pillar": pillar} if i_am != I_AM_ACADEMY else None
+        ctx["form"] = build_form(i_am, initial=initial)
 
-    return render(
-        request,
-        "frontend/partials/contact_form_fields.html",
-        {
-            "form": form,
-            "inquiry_type": inquiry_type,
-            "form_title": dict(LeadInquiryType.choices).get(inquiry_type, "Inquiry"),
-        },
-        status=400,
-    )
+    template = "landing/_enquire_panel.html" if is_htmx else "landing/enquire.html"
+    return render(request, template, ctx, status=status)
 
-
-def close_contact_modal(request):
-    return HttpResponse("")
 
 def _session_results_payload(athlete, session):
     """Captured metric values of a session grouped domain > framework > protocol, with trends.

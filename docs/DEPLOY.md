@@ -53,6 +53,16 @@ JWT_ACCESS_LIFETIME_MINUTES=60
 JWT_REFRESH_LIFETIME_DAYS=7
 ```
 
+Also set the public contact details and the Turnstile keys (see below). Empty `CONTACT_*` lines are hidden on the site; empty Turnstile keys switch the spam check off, so set them in production.
+
+```
+CONTACT_EMAIL=...   CONTACT_PHONE=...   CONTACT_WHATSAPP=9198xxxxxxxx   CONTACT_ADDRESS=...   CONTACT_MAPS_URL=...   CONTACT_HOURS=...
+TURNSTILE_SITE_KEY=...
+TURNSTILE_SECRET_KEY=...
+```
+
+**Creating the Turnstile keys (free, no DNS move needed):** sign in at dash.cloudflare.com, open **Turnstile** in the left menu, click **Add widget**, name it `AlphaMinds enquiry`, add the hostnames `thealphaminds.com`, `www.thealphaminds.com`, `thealphaminds.in` and `www.thealphaminds.in` (add `localhost` too if you want to test with real keys locally), choose widget mode **Managed**, and create it. Copy the **Site Key** into `TURNSTILE_SITE_KEY` and the **Secret Key** into `TURNSTILE_SECRET_KEY`, then restart the backend container.
+
 `DB_HOST`/`DB_PORT` are overridden by compose (`db:5432`). With `DEBUG=False`, session/CSRF cookies are `Secure` and `X-Forwarded-Proto` is trusted, so the site must be reached over HTTPS (step 8).
 
 ## 3. Start the stack

@@ -11,7 +11,6 @@ from orgs.models import Center
 from django.db import transaction
 from django.utils import timezone
 
-from .models import LeadInquiry, LeadInquiryType
 from sports.models import Sport
 
 
@@ -341,78 +340,6 @@ class DynamicMetricValueForm(TailwindFormMixin, forms.Form):
         return counts
 
 
-class AthleteLeadInquiryForm(TailwindFormMixin, forms.ModelForm):
-    class Meta:
-        model = LeadInquiry
-        fields = [
-            "full_name",
-            "athlete_sport",
-            "email",
-            "mobile_number",
-            "message",
-        ]
-        widgets = {
-            "message": forms.Textarea(attrs={"rows": 4}),
-        }
-
-    def __init__(self, *args, inquiry_type=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.inquiry_type = inquiry_type
-        self.apply_tailwind_classes()
-        self.fields["full_name"].label = "Athlete Name"
-        self.fields["athlete_sport"].label = "Athlete Sport"
-        self.fields["email"].label = "Email ID"
-        self.fields["mobile_number"].label = "India Mobile Phone Number"
-        self.fields["message"].label = "Tell us about your goal"
-        self.fields["message"].required = False
-
-    def save(self, commit=True):
-        obj = super().save(commit=False)
-        obj.inquiry_type = self.inquiry_type
-        if commit:
-            obj.save()
-        return obj
-
-
-class AcademyLeadInquiryForm(TailwindFormMixin, forms.ModelForm):
-    class Meta:
-        model = LeadInquiry
-        fields = [
-            "academy_name",
-            "contact_person_name",
-            "designation",
-            "academy_city",
-            "email",
-            "mobile_number",
-            "athlete_count",
-            "message",
-        ]
-        widgets = {
-            "message": forms.Textarea(attrs={"rows": 4}),
-        }
-
-    def __init__(self, *args, inquiry_type=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.inquiry_type = inquiry_type
-        self.apply_tailwind_classes()
-        self.fields["academy_name"].label = "Academy Name"
-        self.fields["contact_person_name"].label = "Contact Person Name"
-        self.fields["designation"].label = "Designation"
-        self.fields["academy_city"].label = "City"
-        self.fields["email"].label = "Official Email ID"
-        self.fields["mobile_number"].label = "India Mobile Phone Number"
-        self.fields["athlete_count"].label = "Approximate Number of Athletes"
-        self.fields["message"].label = "What would you like to explore?"
-        self.fields["message"].required = False
-
-    def save(self, commit=True):
-        obj = super().save(commit=False)
-        obj.inquiry_type = self.inquiry_type
-        obj.full_name = obj.contact_person_name
-        if commit:
-            obj.save()
-        return obj
-    
 class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
     sport = forms.ModelChoiceField(queryset=Sport.objects.none())
     start_date = forms.DateField(

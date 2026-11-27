@@ -28,9 +28,7 @@ urlpatterns = [
     path("privacy/", views.privacy_page_view, name="privacy"),
     path("terms/", views.terms_page_view, name="terms"),
     path("contact/", views.contact_page_view, name="contact_page"),
-    path("contact/form/", views.contact_form_partial, name="contact_form_partial"),
-    path("contact/submit/", views.submit_contact_form, name="contact_submit"),
-    path("contact/close/", views.close_contact_modal, name="contact_close"),
+    path("enquire/", views.enquire_view, name="enquire"),
     path("athlete/session/<int:session_id>/", views.athlete_session_detail_view, name="athlete_session_detail"),
     path(
     "staff/assessments/athlete-enrollments/",

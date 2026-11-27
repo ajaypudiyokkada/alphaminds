@@ -1,0 +1,48 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0d11">
+  <link rel="icon" href="{% static 'landing/branding/favicon.ico' %}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'landing/branding/favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{% static 'landing/branding/favicon-16.png' %}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'landing/branding/apple-touch-icon.png' %}">
+  <link rel="manifest" href="{% static 'landing/branding/site.webmanifest' %}">
+  <meta name="description" content="Contact AlphaMinds: email, phone, WhatsApp, centre address and working hours.">
+  <title>Contact | AlphaMinds</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800;900&display=swap">
+  <link rel="stylesheet" href="{% static 'landing/css/main.css' %}">
+  <link rel="stylesheet" href="{% static 'landing/css/overrides.css' %}">
+  <script src="{% static 'landing/js/main.js' %}" defer></script>
+</head>
+<body class="enquire-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  {% include "landing/_header.html" with nav_prefix="/" %}
+
+  <main id="main">
+    <section class="enquire-hero">
+      <div class="container">
+        <p class="eyebrow">Contact</p>
+        <h1 class="gradient-text">We would love to hear from you</h1>
+      </div>
+    </section>
+
+    <section class="enquire-body">
+      <div class="container contact-page">
+        {% include "landing/_contact_card.html" %}
+        <div class="contact-cta">
+          <h2>Prefer to send an enquiry?</h2>
+          <p>Tell us about the athlete or academy and we will get back to you within 1&ndash;2 working days.</p>
+          <a class="btn btn-primary" href="{% url 'frontend:enquire' %}">Enquire Now <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  {% include "landing/_footer.html" with nav_prefix="/" %}
+</body>
+</html>

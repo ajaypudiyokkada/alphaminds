@@ -1,3 +1,4 @@
+import logging
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers as drf_serializers
 from rest_framework import status
@@ -9,7 +10,11 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.forms import PasswordResetForm
 
 from assessments.models import AssessmentSession
+from rest_framework.throttling import AnonRateThrottle
+
 from frontend.models import LeadInquiry
+from frontend.enquiry import client_ip_hash, is_rate_limited
+from frontend.validation import content_bot_reason
 
 from .serializers import (
     AssessmentSessionDetailSerializer,
@@ -217,17 +222,31 @@ class AthleteSessionDetailView(APIView):
 
 # ── Lead Inquiry ──────────────────────────────────────────────────────────────
 
+class LeadCreateThrottle(AnonRateThrottle):
+    scope = "lead_create"  # rate in settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+
+
 class LeadInquiryCreateView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [LeadCreateThrottle]
 
     @extend_schema(
         request=LeadInquirySerializer,
         responses={201: _Detail, 400: OpenApiResponse(description="Field errors: {field: [messages]}")},
     )
     def post(self, request):
+        # Same database-backed limit as the website form (5 per hour per network); the DRF throttle is a backup.
+        ip_hash = client_ip_hash(request)
+        if is_rate_limited(ip_hash):
+            return Response({"detail": "Too many enquiries from your network. Please try again later."},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS)
         serializer = LeadInquirySerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save(metadata={"source": "mobile_app"})
+            reason = content_bot_reason(serializer.validated_data.get("email"), serializer.validated_data.get("message"))
+            if reason:
+                logging.getLogger("frontend.enquiry").warning("API lead rejected (%s)", reason)
+                return Response({"detail": "We could not send this enquiry."}, status=status.HTTP_400_BAD_REQUEST)
+            serializer.save(metadata={"source": "mobile_app", "ip_hash": ip_hash})
             return Response(
                 {"detail": "Your enquiry has been received. Our team will be in touch shortly."},
                 status=status.HTTP_201_CREATED,
