@@ -185,6 +185,22 @@ def clean_sport(choice, other=""):
     return v, True
 
 
+def coerce_sport(choice, other=""):
+    """Lenient version for the API: a sport that is not in the list is saved as Other + the sent text.
+
+    The text is cut down to letters and spaces, max 50 characters. Never raises.
+    Returns (sport_to_store, is_other).
+    """
+    by_lower = {s.lower(): s for s in SPORT_CHOICES}
+    canon = by_lower.get((choice or "").strip().lower())
+    if canon and canon != SPORT_OTHER:
+        return canon, False
+    text = other if canon == SPORT_OTHER else (choice or "")
+    text = "".join(c for c in text if _is_letter_or_mark(c) or c == " ")
+    text = _squash(text)[:SPORT_OTHER_MAX].strip()
+    return text or SPORT_OTHER, True
+
+
 # ── Bot signals (answered with a generic error; the reason is only logged) ──────
 
 def email_is_disposable(email):

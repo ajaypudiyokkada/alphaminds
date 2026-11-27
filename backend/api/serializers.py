@@ -1,5 +1,4 @@
 from drf_spectacular.utils import extend_schema_field
-from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from athletes.models import Athlete, AthleteEnrollment
@@ -209,17 +208,12 @@ class LeadInquirySerializer(serializers.ModelSerializer):
             program_type = f"program:{attrs['program']}"
             attrs["inquiry_types"] = types + ([program_type] if program_type not in types else [])
 
+        # A sport outside the list is saved as Other + the sent text (see validation.coerce_sport); never a 400.
         sport = attrs.get("athlete_sport", "")
-        if sport.strip():
-            try:
-                attrs["athlete_sport"], is_other = lead_rules.clean_sport(sport, attrs.get("sport_other", ""))
-            except DjangoValidationError as e:
-                field = "sport_other" if sport.strip().lower() == SPORT_OTHER.lower() else "athlete_sport"
-                raise serializers.ValidationError({field: e.messages})
+        if sport.strip() or attrs.get("sport_other"):
+            attrs["athlete_sport"], is_other = lead_rules.coerce_sport(sport or SPORT_OTHER, attrs.get("sport_other", ""))
             if is_other:
                 attrs["sport_other_used"] = True
-        elif attrs.get("sport_other"):
-            raise serializers.ValidationError({"athlete_sport": [lead_rules.MESSAGES["sport"]]})
 
         dob = attrs.get("date_of_birth")
         if dob:
