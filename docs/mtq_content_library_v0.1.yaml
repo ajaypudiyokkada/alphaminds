@@ -1,0 +1,253 @@
+# AlphaMinds MTQPlus Summary - Content Library
+# Version: 0.1 (DRAFT for SME review) - 29 Nov 2026
+# Written in AlphaMinds' own words. Do NOT paste AQR report text into this file
+# (AQR narrative is proprietary). Placeholders: {name}, {they}, {them}, {their}.
+# Every entry is a default: the coach can edit any line in the draft before publishing.
+
+meta:
+  version: "0.1-draft"
+  status: "pending SME review"
+  scale: "STEN 1-10 (whole numbers)"
+
+bands:                      # used for every scale (Overall, 4 Cs, 8 factors)
+  low:        {min: 1, max: 3, label: "Low"}
+  developing: {min: 4, max: 5, label: "Developing"}
+  solid:      {min: 6, max: 7, label: "Solid"}
+  high:       {min: 8, max: 10, label: "High"}
+
+rules:
+  strength_min: 6           # factors >= 6 can be strengths
+  development_max: 4        # factors <= 4 are development areas
+  max_strengths: 5
+  max_development: 3
+  min_strengths: 3          # if fewer qualify -> relative strengths (top 3) with qualifier
+  relative_strength_qualifier: "in stable, routine conditions"
+  development_fill_from_5: true   # if fewer than 3 dev areas, add 5s with "under pressure"
+  pressure_qualifier: "under pressure"
+  guard: "a factor can never be both a strength and a development area"
+  tie_break_order: [emotional_control, life_control, goal_orientation, achievement_orientation,
+                    risk_orientation, learning_orientation, confidence_in_abilities,
+                    interpersonal_confidence]
+
+# Wheel layout (fixed). Outer words are defaults; editable per summary.
+wheel:
+  centre: overall
+  groups:
+    control:    {colour: "#0E7A4F", factors: [emotional_control, life_control]}
+    commitment: {colour: "#6B2FB3", factors: [achievement_orientation, goal_orientation]}
+    challenge:  {colour: "#2F6FC0", factors: [risk_orientation, learning_orientation]}
+    confidence: {colour: "#C0262D", factors: [confidence_in_abilities, interpersonal_confidence]}
+  outer_words_default:
+    top: "Grit"             # between Control and Commitment
+    right: "Aspiration"     # between Commitment and Challenge
+    bottom: "Engagement"    # between Challenge and Confidence
+    left: "Self-belief"     # between Confidence and Control
+
+# Fixed table on every summary (from the SME report card)
+i_statements:
+  life_control: "I really believe I can do it"
+  emotional_control: "I can manage my emotions and others"
+  goal_orientation: "I promise to do it"
+  achievement_orientation: "I will do what it takes to keep my promise"
+  risk_orientation: "I will push myself - I am driven to succeed"
+  learning_orientation: "Even setbacks are an opportunity to learn"
+  confidence_in_abilities: "I believe I have the ability to do it"
+  interpersonal_confidence: "I can influence others - I can stand my ground if needed"
+
+overall_templates:
+  high:       "{name}'s overall mental toughness is high ({score}/10). {Strongest_c} is a clear asset; the next step is keeping {weakest_c} just as reliable in decisive moments."
+  solid:      "{name}'s overall mental toughness is solid ({score}/10). Strengths in {strongest_c} support performance; focused work on {weakest_c} can lift consistency under pressure."
+  developing: "{name}'s overall mental toughness is developing ({score}/10). {Strongest_c} gives a foundation to build on; {weakest_c} is where training will make the biggest difference."
+  low:        "{name}'s profile shows a strong opportunity for growth ({score}/10). Building on {strongest_c} while steadily strengthening {weakest_c} can raise both confidence and consistency."
+
+c_names:
+  control: "staying in control"
+  commitment: "commitment and goal focus"
+  challenge: "embracing challenge"
+  confidence: "self-belief"
+
+factors:
+
+  emotional_control:
+    label: "Emotional Control"
+    pillar: emotional-regulation
+    strength:
+      title: "Calm Under Pressure"
+      line: "Usually stays composed and keeps emotions in check when it matters."
+      on_field: "Reliable execution in tight moments and after errors."
+    development:
+      title: "Manage Anxiety and Pressure"
+      inhibitor: {title: "Anxiety", line: "Worry about what could go wrong can build up in big moments."}
+      impact: "Critical points, finals and setbacks can affect execution more than they should."
+      cycle:
+        thoughts: ["What if I fail?", "Worrying about outcomes"]
+        emotions: ["Nervousness", "Frustration"]
+        body: ["Increased heart rate", "Muscle tension"]
+        behaviour: ["Rushed decisions", "Visible frustration"]
+      trigger: {title: "High-pressure moments", line: "Tight scores, deadlines or high-stakes matches."}
+      focus_actions:
+        - "Use a breathing reset before key points or plays"
+        - "Practise calming self-talk cues"
+        - "Build a short routine to reset after errors"
+
+  life_control:
+    label: "Life Control"
+    pillar: personality-growth
+    strength:
+      title: "Generally In Control"
+      line: "Believes their actions make a difference and can influence outcomes."
+      on_field: "Takes ownership of preparation and match situations."
+    development:
+      title: "Build a Stronger Sense of Influence"
+      inhibitor: {title: "Feeling Overwhelmed", line: "Can feel events are running ahead of them."}
+      impact: "Energy goes into things outside their control, leading to mental fatigue."
+      cycle:
+        thoughts: ["It doesn't matter what I do", "Too much to handle"]
+        emotions: ["Helplessness", "Low motivation"]
+        body: ["Fatigue", "Low energy"]
+        behaviour: ["Going through the motions", "Stopping when obstacles appear"]
+      trigger: {title: "Situations outside their control", line: "Conditions, officials, opponents or schedules."}
+      focus_actions:
+        - "Separate controllables from uncontrollables before each session"
+        - "Plan time and energy for long events"
+        - "Review what went well and why after each match"
+
+  goal_orientation:
+    label: "Goal Orientation"
+    pillar: personality-growth
+    strength:
+      title: "Goal Focused"
+      line: "Sets clear goals and uses them as a source of motivation."
+      on_field: "Thrives in milestone-based training and competition plans."
+    development:
+      title: "Strengthen Goal Focus"
+      inhibitor: {title: "Inconsistent Goal Focus", line: "Goals can feel too stretching, and focus can drift."}
+      impact: "Progress can stall when goals are unclear or too many."
+      cycle:
+        thoughts: ["Is this goal even realistic?", "Too many things to work on"]
+        emotions: ["Low motivation", "Doubt"]
+        body: ["Low energy"]
+        behaviour: ["Losing focus", "Not following through"]
+      trigger: {title: "Unclear or stretching goals", line: "Big targets without clear steps."}
+      focus_actions:
+        - "Break big goals into smaller milestones"
+        - "Set SMART goals with the coach"
+        - "Track progress weekly"
+
+  achievement_orientation:
+    label: "Achievement Orientation"
+    pillar: personality-growth
+    strength:
+      title: "Committed and Hard-Working"
+      line: "Puts in the effort and follows through on commitments."
+      on_field: "Dependable preparation and consistent effort in training."
+    development:
+      title: "Build Persistence and Follow-Through"
+      inhibitor: {title: "Momentum Drops", line: "Pressure or setbacks can stop progress."}
+      impact: "Intensity can drop across long matches, tournaments or training blocks."
+      cycle:
+        thoughts: ["This is too hard", "Why bother?"]
+        emotions: ["Discouragement"]
+        body: ["Fatigue"]
+        behaviour: ["Giving up early", "Skipping the hard parts"]
+      trigger: {title: "Setbacks and fatigue", line: "Long events or a run of poor results."}
+      focus_actions:
+        - "Use a 'next point, next play' routine"
+        - "Plan rewards for reaching milestones"
+        - "Watch energy levels and recover properly"
+
+  risk_orientation:
+    label: "Risk Orientation"
+    pillar: adaptability-resilience
+    strength:
+      title: "Open to Challenge"
+      line: "Willing to try new things and take on difficult tasks."
+      on_field: "Comfortable taking calculated risks and seizing opportunities."
+    development:
+      title: "Embrace Risk and Uncertainty"
+      inhibitor: {title: "Caution and Avoidance", line: "May hold back for fear of failing."}
+      impact: "Hesitation in decisive moments; prefers the safe option."
+      cycle:
+        thoughts: ["What if it goes wrong?"]
+        emotions: ["Unease", "Fear of failure"]
+        body: ["Tension"]
+        behaviour: ["Playing safe", "Avoiding new situations"]
+      trigger: {title: "Uncertainty and possible failure", line: "New, unfamiliar or high-risk situations."}
+      focus_actions:
+        - "Practise calculated risks in training"
+        - "Reframe pressure as a chance to compete"
+        - "Add variety and new challenges to sessions"
+    low_reframe: "Prefers structure and predictability"   # used when Challenge is low
+
+  learning_orientation:
+    label: "Learning Orientation"
+    pillar: adaptability-resilience
+    strength:
+      title: "Learning Mindset"
+      line: "Sees setbacks as a chance to learn and improve."
+      on_field: "Bounces back after losses with a clear lesson."
+    development:
+      title: "Deepen the Learning Mindset"
+      inhibitor: {title: "Setbacks Hit Hard", line: "Mistakes can be taken personally and linger."}
+      impact: "One poor result can carry into the next match."
+      cycle:
+        thoughts: ["I always mess this up"]
+        emotions: ["Disappointment", "Self-criticism"]
+        body: ["Low energy"]
+        behaviour: ["Avoiding feedback", "Dwelling on mistakes"]
+      trigger: {title: "Setbacks and losses", line: "Mistakes, defeats or critical feedback."}
+      focus_actions:
+        - "Do a short structured reflection after each match"
+        - "Turn each loss into one learning cue"
+        - "Ask for feedback early"
+
+  confidence_in_abilities:
+    label: "Confidence in Abilities"
+    pillar: personality-growth
+    strength:
+      title: "Self-Belief"
+      line: "Believes in their ability and takes on tough tasks."
+      on_field: "Backs their skills in big moments."
+    development:
+      title: "Strengthen Self-Belief"
+      inhibitor: {title: "Self-Doubt", line: "Can underestimate their own ability and be overly self-critical."}
+      impact: "Inconsistency after mistakes; reluctance to take on responsibility."
+      cycle:
+        thoughts: ["I'm not good enough", "Self-doubt"]
+        emotions: ["Anxiety", "Reduced confidence"]
+        body: ["Tension", "Restlessness"]
+        behaviour: ["Holding back", "Avoiding responsibility"]
+      trigger: {title: "Mistakes and comparisons", line: "Errors, losses or comparing with others."}
+      focus_actions:
+        - "Use positive self-talk and a list of personal strengths"
+        - "Practise quick error-recovery routines"
+        - "Reframe mistakes as feedback"
+
+  interpersonal_confidence:
+    label: "Interpersonal Confidence"
+    pillar: social-connectedness
+    strength:
+      title: "Engages With Others"
+      line: "Comfortable in groups and contributes to the team."
+      on_field: "A constructive team presence who can lift momentum."
+    development:
+      title: "Build Interpersonal Confidence"
+      inhibitor: {title: "Sensitivity to Criticism", line: "Others' comments can affect self-belief; may hold back views."}
+      impact: "Reduced presence and leadership influence in the team."
+      cycle:
+        thoughts: ["What will others think?"]
+        emotions: ["Self-consciousness"]
+        body: ["Tension"]
+        behaviour: ["Holding back from speaking up"]
+      trigger: {title: "Criticism from others", line: "Feedback, judgement or comparisons."}
+      focus_actions:
+        - "Practise speaking up in team settings"
+        - "Ask questions to enter discussions"
+        - "Take small leadership roles in training"
+
+fixed_text:
+  intro: "Mental toughness describes how a person responds to pressure, challenge, setbacks and opportunity. This summary is a snapshot in time, based on a self-report questionnaire, and is meant to guide development, not to label."
+  cycle_intro: "Thoughts, emotions, body and behaviour are connected. By noticing this cycle, {name} can interrupt unhelpful patterns and build a better performance state."
+  cycle_centre: "Awareness gives you a choice: Pause - Reset - Perform"
+  action_framework: ["Notice: recognise triggers early", "Choose: pick a helpful response", "Reinforce: build positive habits"]
+  footer_note: "Interpret alongside coach observations and sporting performance. Not a diagnosis or a measure of ability."
