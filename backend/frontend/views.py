@@ -195,6 +195,11 @@ def role_router_view(request):
     if hasattr(user, "staff_profile") and user.staff_profile.is_active:
         return redirect("frontend:staff_home")
 
+    from .portal import ROLE_MENTOR, portal_role
+
+    if portal_role(user) == ROLE_MENTOR:
+        return redirect("frontend:mentor_home")
+
     return redirect("admin:index")
 
 # @login_required
@@ -445,8 +450,11 @@ def athlete_home_view(request):
 
     mtq_summaries = [
         s for s in AthleteSummary.objects.visible_to_athlete().filter(cycle__program__athlete=athlete)
-        .select_related("cycle").order_by("-approved_at", "-id") if s.content
+        .select_related("cycle", "mtq_assessment").order_by("-approved_at", "-id") if s.content
     ]
+    for s in mtq_summaries:  # the athlete may download their own Development report (and only that one)
+        s.dev_report = (s.mtq_assessment.reports.filter(report_type="development", is_active=True).first()
+                        if s.mtq_assessment_id else None)
 
     return render(
         request,
@@ -1200,3 +1208,134 @@ def portal_coming_soon_view(request, slug):
         "blurb": item.get("blurb", ""),
         "shortcuts": shortcuts,
     })
+
+
+
+# ── MTQPlus: report upload, assessment page, mentor home ─────────────────────
+
+def _staff_users_with_licence(user):
+    from orgs.models import StaffProfile
+
+    qs = StaffProfile.objects.filter(is_active=True).exclude(mtq_licence_number="").select_related("user", "center")
+    if not user.is_superuser:
+        qs = qs.filter(center=_get_staff_center(user))
+    return qs.order_by("user__first_name", "user__username")
+
+
+def _assessor_from_post(request):
+    """{"user": User} for an in-house assessor, or the external assessor's details, from the upload form."""
+    from django.contrib.auth import get_user_model
+
+    if request.POST.get("assessor_kind") == "external":
+        return {"name": request.POST.get("ext_name", ""), "organisation": request.POST.get("ext_org", ""),
+                "licence": request.POST.get("ext_licence", "")}
+    uid = request.POST.get("assessor_user")
+    allowed = _staff_users_with_licence(request.user).filter(user_id=uid).first() if uid else None
+    return {"user": allowed.user if allowed else None}
+
+
+@login_required
+@staff_view_required
+def mtq_upload_view(request):
+    from assessments.services import mtq_reports
+
+    athletes = _staff_athlete_qs(request.user).order_by("full_name")
+    assessors = list(_staff_users_with_licence(request.user))
+    errors, selected = [], request.GET.get("athlete") or request.POST.get("athlete")
+    if request.method == "POST":
+        athlete = athletes.filter(pk=request.POST.get("athlete") or 0).first()
+        if athlete is None:
+            errors.append("Choose an athlete.")
+        else:
+            try:
+                a = mtq_reports.create_assessment(
+                    athlete, request.FILES.getlist("reports"), _assessor_from_post(request), user=request.user,
+                    confirm_name=bool(request.POST.get("confirm_name")))
+                messages.success(request, "MTQPlus reports imported and the 13 scores recorded.")
+                return redirect("frontend:mtq_assessment", assessment_id=a.pk)
+            except mtq_reports.ReportError as exc:
+                errors = exc.messages
+    return render(request, "frontend/mtq_upload.html", {
+        "athletes": athletes, "assessors": assessors, "errors": errors, "selected": str(selected or ""),
+        "post": request.POST if request.method == "POST" else {},
+    })
+
+
+def _assessment_or_404(request, assessment_id):
+    from assessments.models import MTQAssessment
+
+    return get_object_or_404(MTQAssessment.objects.select_related("athlete", "assessor_user"), pk=assessment_id,
+                             is_active=True, athlete__in=_staff_athlete_qs(request.user))
+
+
+@login_required
+@staff_view_required
+def mtq_assessment_view(request, assessment_id):
+    from assessments.services.mtq_reports import LABELS
+
+    a = _assessment_or_404(request, assessment_id)
+    reports = list(a.reports.filter(is_active=True).order_by("report_type"))
+    have = {r.report_type for r in reports}
+    name, org, licence = a.assessor_details()
+    return render(request, "frontend/mtq_assessment.html", {
+        "a": a, "reports": reports, "missing": [t for t in ("assessor", "coaching") if t not in have],
+        "scores": [(label, a.scores.get(k)) for k, label in LABELS],
+        "assessor": {"name": name, "org": org if a.assessor_user_id is None else "", "licence": licence},
+        "summaries": a.summaries.select_related("cycle").all(),
+    })
+
+
+@login_required
+@staff_view_required
+def mtq_add_reports_view(request, assessment_id):
+    from assessments.services import mtq_reports
+
+    a = _assessment_or_404(request, assessment_id)
+    if request.method == "POST":
+        try:
+            added = mtq_reports.add_reports(a, request.FILES.getlist("reports"), user=request.user)
+            messages.success(request, f"Added {len(added)} report(s). The scores match this assessment.")
+        except mtq_reports.ReportError as exc:
+            for m in exc.messages:
+                messages.error(request, m)
+    return redirect("frontend:mtq_assessment", assessment_id=a.pk)
+
+
+@login_required
+@staff_view_required
+def mtq_create_summary_view(request, assessment_id):
+    """Create (or reuse) the summary draft of the athlete's current cycle from this assessment, then open the editor."""
+    from programs.models import AthleteSummary, Program
+    from programs.services import mtq_summary
+
+    a = _assessment_or_404(request, assessment_id)
+    if request.method != "POST":
+        return redirect("frontend:mtq_assessment", assessment_id=a.pk)
+    program = Program.objects.filter(athlete=a.athlete, is_active=True).order_by("-start_date", "-id").first()
+    cycle = program.current_cycle if program else None
+    if cycle is None:
+        messages.error(request, "This athlete has no Elite programme cycle yet. Start one first, then create the summary.")
+        return redirect("frontend:mtq_assessment", assessment_id=a.pk)
+    summary, _ = AthleteSummary.objects.get_or_create(cycle=cycle)
+    if summary.is_approved:
+        messages.error(request, "The summary of this cycle is already approved.")
+        return redirect("frontend:mtq_assessment", assessment_id=a.pk)
+    summary.mtq_assessment = a
+    mtq_summary.generate(summary)
+    messages.success(request, "Draft generated from the scores. Edit it, then approve.")
+    return redirect("admin:programs_athletesummary_change", summary.pk)
+
+
+@login_required
+def mentor_home_view(request):
+    from athletes.models import MentorAssignment
+    from .portal import ROLE_MENTOR, portal_role
+
+    if portal_role(request.user) != ROLE_MENTOR and not request.user.is_superuser:
+        raise PermissionDenied("This page is for mentors.")
+    rows = []
+    for m in (MentorAssignment.objects.filter(mentor=request.user, is_active=True, athlete__is_active=True)
+              .select_related("athlete")):
+        assessments = list(m.athlete.mtq_assessments.filter(is_active=True).prefetch_related("reports", "summaries"))
+        rows.append({"athlete": m.athlete, "assessments": assessments})
+    return render(request, "frontend/mentor_home.html", {"rows": rows})

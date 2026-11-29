@@ -412,6 +412,14 @@ def _svg_uri(path):
 # ── 7. Render ────────────────────────────────────────────────────────────────
 
 def assessor_details(summary):
+    """(name, licence number) printed on the summary. The assessor is stored on the MTQ assessment: an in-house
+    licensed assessor or an external one (then the organisation is shown after the name)."""
+    a = summary.mtq_assessment
+    if a is not None:
+        name, org, licence = a.assessor_details()
+        if a.assessor_user_id is None and org:
+            name = f"{name}, {org}" if name else org
+        return name, licence
     u = summary.assessor
     name = (u.get_full_name() or u.get_username()) if u else ""
     sp = getattr(u, "staff_profile", None) if u else None
@@ -487,13 +495,28 @@ def render_pdf(html):
 
 # ── 8. Generate / refresh the draft ──────────────────────────────────────────
 
+def _assessment_for(summary):
+    athlete = summary.cycle.program.athlete
+    return summary.mtq_assessment or athlete.mtq_assessments.filter(is_active=True).order_by("-completed_on", "-id").first()
+
+
 def generate(summary):
-    """Fill `scores` and `content` of a DRAFT summary from the athlete's latest MTQPlus capture."""
+    """Fill `scores` and `content` of a DRAFT summary from the MTQPlus assessment (the one linked, else the athlete's
+    latest). Scores always come from the AQR reports."""
     if summary.is_approved:
         raise ValueError("An approved summary is not regenerated. Set it back to draft first.")
     athlete = summary.cycle.program.athlete
-    scores, assessed_on = capture_scores(athlete)
+    a = _assessment_for(summary)
+    if a is not None:
+        from datetime import datetime as _dt
+
+        scores = {k: int(v) for k, v in a.scores.items()}
+        assessed_on = timezone.make_aware(_dt.combine(a.completed_on, _dt.min.time().replace(hour=12)))
+        summary.mtq_assessment = a
+    else:
+        scores, assessed_on = capture_scores(athlete)
     summary.scores = scores
     summary.content = build_content(athlete, scores, assessed_on)
+    summary.source = "generated"
     summary.save()
     return summary

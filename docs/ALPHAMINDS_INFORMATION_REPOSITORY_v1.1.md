@@ -382,6 +382,7 @@ Every generated summary is a draft: the coach can edit any line and the outer wh
 •	Low scores are not automatically deficiencies.
 •	High scores may also create development considerations.
 •	Individual reports should not be disclosed without appropriate authorisation.
+•	Report access (D-025): the athlete can open only their own Development report. Staff of the athlete's centre, mentors assigned to the athlete, and administrators can open every uploaded report. Other centres' staff cannot. Every download is logged (who, when, from where). Mentors can view but not edit, and have no access to KPI configuration.
 •	Sensitive assessment information should be stored and processed securely.
 •	Young-athlete feedback should be age-appropriate and supportive.
 •	MTQ questionnaires and proprietary reporting content require appropriate licensing.
@@ -403,9 +404,9 @@ Basic participants do not undergo a formal assessment as a condition of enrolmen
 Group instructors may still use suitable nonpsychometric learning observations, session reflections and activity feedback.
 The exact tracking method remains to be defined.
 3.8 MTQPlus data capture standard
-•	Input: any one of the three AQR MTQPlus PDF reports. Uploading more than one enables a cross-check; all three always carry identical scores.
-•	Extraction: the 13 scores are read from the page-2 summary. Scores are drawn as vector markers over the 1–10 scale (not text), and can be extracted reliably from the PDF drawing layer. Verified on 10 reports from 5 athletes (Apr–Nov 2026): 13/13 scales extracted in every case, identical across report types, and matching the SME's manually prepared wheels.
-•	Also captured: completion date (becomes the assessment date), report type, assessor (from the AlphaMinds staff record, with licence number), and a name check against the athlete record.
+•	Input (D-025): up to 3 AQR MTQPlus PDFs of the same assessment in one upload. The Development report is REQUIRED; the Assessor and Coaching reports are optional (an external assessor may not share them) and can be added later to the same assessment. Each report's type is detected from its header text; duplicates and non-AQR files are rejected; with no Development report the import is blocked. All three reports always carry identical scores, so any optional report that is uploaded is cross-checked and must match exactly.
+•	Extraction: the 13 scores are read from the Development report's page-2 summary (and, when uploaded, the optional reports' summaries). Scores are drawn as vector markers over the 1–10 scale (not text), and can be extracted reliably from the PDF drawing layer. Verified on 10 reports from 5 athletes (Apr–Nov 2026): 13/13 scales extracted in every case, identical across report types, and matching the SME's manually prepared wheels.
+•	Also captured: completion date (becomes the assessment date), report type, assessor and a name check against the athlete record. The assessor is either an in-house licensed assessor (AlphaMinds staff record, with licence number) or an external assessor (name, organisation, licence number); it is stored on the assessment and printed on the summary (header box and footer disclaimer, D-024).
 •	Validation: every scale must be a whole number 1–10; all 13 must be present; if several reports are uploaded, scores must match exactly; otherwise the upload is rejected for manual review.
 •	Storage: one MTQPlus assessment = one assessment session holding 13 values. The PDFs are stored privately and visible only to authorised staff (see 3.5). AQR narrative text is not stored as data.
 •	Manual fallback: staff may type the 13 scores from the summary page if extraction fails.
@@ -650,6 +651,8 @@ D-021	The athlete MTQ summary is generated in code from the scores using explici
 D-022	Thresholds: strengths are factors scoring 6 or more; development areas are factors scoring 4 or less	Confirmed (user, 29 Nov 2026)
 D-023	Standard summary layout: infographic layout with profile wheel, plus assessor/licence box and "I statement" table; outer wheel words are contextual and editable	Confirmed (user, 29 Nov 2026)
 D-024	Generated summaries carry the MTQPlus and AQR logos in the footer with a licensed-use disclaimer and the assessor's licence details	Confirmed (user, 29 Nov 2026)
+D-025	MTQPlus capture requires the Development report; Assessor and Coaching reports are optional (e.g. external assessors). Athletes can access only the Development report; staff, mentors and admins can access all uploaded reports.	Confirmed (user, 29 Nov 2026)
+D-026	An existing assessor/SME summary can be imported into the template; scores always come from the AQR reports; imported content is checked against the scores and coach-approved before publishing.	Confirmed (user, 29 Nov 2026)
 8.2 Decisions still open
 ID	Question	Status
 O-001	Exact benefits and entitlements of each tier	Open

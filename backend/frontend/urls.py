@@ -15,6 +15,11 @@ urlpatterns = [
     path("staff/athletes/<int:athlete_id>/edit/", views.staff_athlete_update_view, name="staff_athlete_update"),
     path("staff/athletes/<int:athlete_id>/delete/", views.staff_athlete_delete_view, name="staff_athlete_delete"),
 
+    path("staff/mtq/upload/", views.mtq_upload_view, name="mtq_upload"),
+    path("staff/mtq/<int:assessment_id>/", views.mtq_assessment_view, name="mtq_assessment"),
+    path("staff/mtq/<int:assessment_id>/reports/", views.mtq_add_reports_view, name="mtq_assessment_add_reports"),
+    path("staff/mtq/<int:assessment_id>/summary/", views.mtq_create_summary_view, name="mtq_assessment_summary"),
+    path("mentor/home/", views.mentor_home_view, name="mentor_home"),
     path("staff/assessments/create/", views.assessment_session_create_view, name="assessment_create"),
     path("staff/assessments/<int:session_id>/capture/", views.assessment_capture_view, name="assessment_capture"),
     path("staff/assessments/<int:session_id>/publish/", views.assessment_publish_view, name="assessment_publish"),

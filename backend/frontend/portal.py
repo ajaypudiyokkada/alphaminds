@@ -9,10 +9,12 @@ from django.utils.safestring import mark_safe
 
 ROLE_SUPERUSER = "superuser"
 ROLE_CENTRE_STAFF = "centre_staff"
+ROLE_MENTOR = "mentor"  # views assigned athletes' MTQ reports and summaries; no editing, no admin, no KPI config
 
 ROLE_LABELS = {
     ROLE_SUPERUSER: "Superuser",
     ROLE_CENTRE_STAFF: "Centre staff",
+    ROLE_MENTOR: "Mentor",
 }
 
 _ALL = {ROLE_SUPERUSER, ROLE_CENTRE_STAFF}
@@ -29,6 +31,11 @@ def _icon(paths):
 # key, label, roles allowed, icon, url names that belong to the item (for the active state).
 # url_name=None -> "Coming soon" placeholder; shortcuts are existing pages offered on that placeholder.
 MENU = [
+    {
+        "key": "mentees", "label": "My mentees", "roles": {ROLE_MENTOR}, "url_name": "frontend:mentor_home",
+        "icon": _icon('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/>'),
+        "match": ["mentor_home"],
+    },
     {
         "key": "dashboard", "label": "Dashboard", "roles": _ALL, "url_name": "frontend:staff_home",
         "icon": _icon('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
@@ -86,7 +93,7 @@ MENU = [
 ]
 
 # Keys shown in the mobile bottom tab bar (the rest go into the "More" sheet).
-TAB_KEYS = ["dashboard", "athletes", "capture"]
+TAB_KEYS = ["mentees", "dashboard", "athletes", "capture"]
 MORE_ICON = _icon('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>')
 
 
@@ -99,6 +106,8 @@ def portal_role(user):
     profile = getattr(user, "staff_profile", None)
     if profile is not None and profile.is_active:
         return ROLE_CENTRE_STAFF
+    if user.groups.filter(name="Mentor").exists() or user.mentor_assignments.filter(is_active=True).exists():
+        return ROLE_MENTOR
     return None
 
 

@@ -255,3 +255,26 @@ fixed_text:
   # Licensed-use disclaimer printed in the footer of every generated summary (decision D-024).
   # Placeholders: {assessor_name}, {licence_number}. Edit here; no code change needed.
   partner_disclaimer: "This summary is prepared by AlphaMinds based on the athlete's MTQPlus assessment report from AQR International, administered by a licensed assessor ({assessor_name}, licence {licence_number}). MTQPlus and the AQR logo are trademarks of AQR International, used under licence. Scores come from a self-report questionnaire and are a snapshot in time. Interpret with your coach. This is not a diagnosis or a measure of ability."
+
+# Importing an existing assessor / SME summary (.docx or text PDF): which headings go where, and which words tie a
+# paragraph to one of the 8 factors. Edit freely; no code change needed. Scores are NEVER read from an imported summary.
+import:
+  sections:                 # a heading containing any of these phrases (whole words, checked in this order) goes to that field
+    coach_note: ["coach's insight", "coach’s insight", "coachs insight", "coach insight"]
+    focus_actions: ["mental training", "training focus", "training priorities", "priorities", "priority", "focus areas"]
+    development: ["development opportunities", "development opportunity", "growth edges", "growth edge", "areas to focus",
+                  "areas for focus", "development areas", "development area", "growth areas", "growth area",
+                  "areas for development", "areas of development"]
+    strengths: ["strengths", "strength"]
+    overall: ["profile", "overview", "summary"]
+  sub_labels: ["on the field", "performance impact", "impact", "in practice"]   # a line starting with these continues the previous item
+  max_overall_sentences: 3
+  factor_keywords:
+    emotional_control: ["emotional control", "emotion", "calm", "composed", "composure", "anxiety", "anxious", "nerves", "stress", "pressure", "frustrat", "worry"]
+    life_control: ["life control", "in control", "control over", "ownership", "influence outcomes", "controllable", "overwhelm"]
+    goal_orientation: ["goal", "milestone", "smart goals", "sets clear", "direction"]
+    achievement_orientation: ["achievement", "hard-working", "hard working", "persist", "follow-through", "follow through", "effort", "commit", "dependable", "determination"]
+    risk_orientation: ["risk", "challenge", "new things", "opportunit", "uncertain", "adventur", "bold", "comfort zone"]
+    learning_orientation: ["learning", "learn", "setback", "feedback", "growth mindset", "curious", "mistakes"]
+    confidence_in_abilities: ["confidence in abilit", "self-belief", "self belief", "self-doubt", "self doubt", "believes in", "self-confidence", "self confidence", "belief in"]
+    interpersonal_confidence: ["interpersonal", "team", "assertive", "speak up", "others", "social", "engage", "group", "criticism", "communicat"]

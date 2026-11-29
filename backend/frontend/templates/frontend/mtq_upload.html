@@ -1,0 +1,66 @@
+{% extends "portal/base.html" %}
+
+{% block title %}Upload MTQPlus reports | AlphaMinds{% endblock %}
+{% block page_title %}Upload MTQPlus reports{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span><span>MTQPlus upload</span>{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-am-bg text-white">
+  <div class="mx-auto max-w-3xl px-4 py-6">
+    <div class="rounded-3xl border border-am-border bg-am-surface p-6">
+      <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">MTQPlus capture</div>
+      <h1 class="mt-2 text-3xl font-semibold">Upload the AQR reports</h1>
+      <p class="mt-2 text-sm text-zinc-400">
+        Upload up to 3 AQR PDFs of the same assessment in one go. The <b class="text-white">Development report is required</b>.
+        The Assessor and Coaching reports are optional (an external assessor may not share them) and can be added later.
+        The 13 scores are read from the reports and, when you upload more than one, must match exactly.
+      </p>
+
+      {% if errors %}
+        <div class="mt-5 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
+          <ul class="list-disc pl-5 space-y-1">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+        </div>
+      {% endif %}
+
+      <form method="post" enctype="multipart/form-data" class="mt-6 space-y-6">
+        {% csrf_token %}
+        <div>
+          <label for="athlete" class="mb-2 block text-sm text-zinc-300">Athlete</label>
+          <select id="athlete" name="athlete" required class="w-full rounded-xl border border-am-border bg-am-alt px-4 py-3 text-[#e0e1ec] focus:outline-none focus:ring-2 focus:ring-am-cyan">
+            <option value="">Choose an athlete</option>
+            {% for a in athletes %}<option value="{{ a.id }}" {% if selected == a.id|stringformat:"s" %}selected{% endif %}>{{ a.full_name }}</option>{% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label for="reports" class="mb-2 block text-sm text-zinc-300">AQR PDF reports (1 to 3 files)</label>
+          <input id="reports" name="reports" type="file" accept="application/pdf,.pdf" multiple required
+                 class="w-full rounded-xl border border-am-border bg-am-alt px-4 py-3 text-[#e0e1ec]">
+          <p class="mt-2 text-xs text-zinc-500">Each report's type is detected from its header. Max 10 MB per file.</p>
+        </div>
+
+        <fieldset class="rounded-2xl border border-am-border p-4">
+          <legend class="px-2 text-sm text-zinc-300">Assessor</legend>
+          <label class="flex items-center gap-3 py-1 text-sm"><input type="radio" name="assessor_kind" value="inhouse" {% if post.assessor_kind != "external" %}checked{% endif %}> In-house licensed assessor</label>
+          <select name="assessor_user" aria-label="In-house assessor" class="mt-2 w-full rounded-xl border border-am-border bg-am-alt px-4 py-3 text-[#e0e1ec]">
+            <option value="">Choose…</option>
+            {% for p in assessors %}<option value="{{ p.user_id }}" {% if post.assessor_user == p.user_id|stringformat:"s" %}selected{% endif %}>{{ p.user.get_full_name|default:p.user.username }} (licence {{ p.mtq_licence_number }})</option>{% endfor %}
+          </select>
+          {% if not assessors %}<p class="mt-2 text-xs text-amber-300">No staff member has an MTQ licence number yet. Add it on their staff profile, or use an external assessor.</p>{% endif %}
+          <label class="mt-4 flex items-center gap-3 py-1 text-sm"><input type="radio" name="assessor_kind" value="external" {% if post.assessor_kind == "external" %}checked{% endif %}> External assessor</label>
+          <div class="mt-2 grid gap-3 md:grid-cols-3">
+            <input name="ext_name" value="{{ post.ext_name }}" placeholder="Name" aria-label="External assessor name" class="w-full rounded-xl border border-am-border bg-am-alt px-4 py-3 text-[#e0e1ec] placeholder-am-dim">
+            <input name="ext_org" value="{{ post.ext_org }}" placeholder="Organisation" aria-label="External assessor organisation" class="w-full rounded-xl border border-am-border bg-am-alt px-4 py-3 text-[#e0e1ec] placeholder-am-dim">
+            <input name="ext_licence" value="{{ post.ext_licence }}" placeholder="Licence number" aria-label="External assessor licence number" class="w-full rounded-xl border border-am-border bg-am-alt px-4 py-3 text-[#e0e1ec] placeholder-am-dim">
+          </div>
+        </fieldset>
+
+        <label class="flex items-start gap-3 text-sm text-zinc-300"><input type="checkbox" name="confirm_name" class="mt-1">
+          The name on the reports may differ from the athlete's name; I confirm it is the same person.</label>
+
+        <button type="submit" class="rounded-xl am-gradient-bg px-5 py-3 text-sm font-semibold text-white">Import reports</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

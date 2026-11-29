@@ -21,6 +21,49 @@ class AssessmentSessionQuerySet(models.QuerySet):
         return self.filter(is_active=True, status__in=ATHLETE_VISIBLE_STATUSES)
 
 
+class MTQAssessment(TimeStampedActiveModel):
+    """One MTQPlus assessment: the 13 STEN scores read from the AQR Development report, the assessor, and (through
+    programs.CycleReport) the uploaded AQR reports. The scores are also stored as ordinary assessment values so the
+    rest of the platform can use them; AQR narrative text is never stored."""
+
+    athlete = models.ForeignKey("athletes.Athlete", on_delete=models.CASCADE, related_name="mtq_assessments")
+    completed_on = models.DateField(help_text="Completion date printed on the AQR report.")
+    scores = models.JSONField(default=dict, help_text="The 13 whole-number STEN scores (1 to 10).")
+    # Assessor: an in-house licensed assessor (staff profile) OR an external one.
+    assessor_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="In-house licensed assessor (their licence number is on the staff profile).",
+    )
+    assessor_name = models.CharField("External assessor name", max_length=255, blank=True)
+    assessor_organisation = models.CharField("External assessor organisation", max_length=255, blank=True)
+    assessor_licence = models.CharField("External assessor licence number", max_length=50, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        db_table = "mtq_assessment"
+        ordering = ["-completed_on", "-id"]
+
+    def assessor_details(self):
+        """(name, organisation, licence) of the assessor, in-house or external."""
+        u = self.assessor_user
+        if u is not None:
+            sp = getattr(u, "staff_profile", None)
+            return (u.get_full_name() or u.get_username(), "AlphaMinds", sp.mtq_licence_number if sp else "")
+        return (self.assessor_name, self.assessor_organisation, self.assessor_licence)
+
+    def clean(self):
+        if self.assessor_user_id and (self.assessor_name or self.assessor_licence or self.assessor_organisation):
+            raise ValidationError("Choose an in-house assessor OR enter an external one, not both.")
+        if not self.assessor_user_id and not (self.assessor_name and self.assessor_licence):
+            raise ValidationError("An external assessor needs a name and a licence number.")
+
+    def __str__(self):
+        return f"MTQPlus {self.completed_on} / {self.athlete}"
+
+
 class AssessmentSession(TimeStampedActiveModel):
     objects = AssessmentSessionQuerySet.as_manager()
 
@@ -59,6 +102,9 @@ class AssessmentSession(TimeStampedActiveModel):
         null=True,
         blank=True,
         related_name="assessment_sessions",
+    )
+    mtq_assessment = models.ForeignKey(
+        "assessments.MTQAssessment", on_delete=models.SET_NULL, null=True, blank=True, related_name="sessions",
     )
     assessed_on = models.DateTimeField(db_index=True)
     status = models.CharField(

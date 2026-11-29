@@ -331,3 +331,16 @@ class AthleteEnrollmentAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+from .models import MentorAssignment  # noqa: E402
+
+
+@admin.register(MentorAssignment)
+class MentorAssignmentAdmin(admin.ModelAdmin):
+    """Assign a mentor (a user in the "Mentor" group) to athletes. Mentors can view those athletes' MTQ reports and
+    summaries; they cannot edit anything and have no admin access."""
+
+    list_display = ("mentor", "athlete", "is_active", "created_at")
+    list_filter = ("is_active",)
+    search_fields = ("mentor__username", "athlete__full_name")
+    autocomplete_fields = ("athlete",)

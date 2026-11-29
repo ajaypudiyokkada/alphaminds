@@ -1,0 +1,63 @@
+{% extends "portal/base.html" %}
+
+{% block title %}MTQPlus assessment | AlphaMinds{% endblock %}
+{% block page_title %}MTQPlus assessment{% endblock %}
+{% block breadcrumbs %}<a href="{% url 'frontend:staff_home' %}">Dashboard</a><span aria-hidden="true">/</span><a href="{% url 'frontend:staff_athlete_detail' a.athlete_id %}">{{ a.athlete.full_name }}</a><span aria-hidden="true">/</span><span>MTQPlus</span>{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-am-bg text-white">
+  <div class="mx-auto max-w-5xl px-4 py-6 space-y-6">
+    <div class="rounded-3xl border border-am-border bg-am-surface p-6">
+      <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">MTQPlus assessment</div>
+      <h1 class="mt-2 text-3xl font-semibold">{{ a.athlete.full_name }}</h1>
+      <div class="mt-2 text-sm text-zinc-400">Completed {{ a.completed_on|date:"d M Y" }}</div>
+      <div class="mt-4 rounded-2xl border border-am-border bg-am-alt/70 p-4 text-sm" data-slot="assessor">
+        <div class="text-zinc-500">Assessor</div>
+        <div class="mt-1 text-zinc-100">{{ assessor.name }}{% if assessor.org %}, {{ assessor.org }}{% endif %} (licence {{ assessor.licence|default:"not recorded" }})</div>
+      </div>
+      <form method="post" action="{% url 'frontend:mtq_assessment_summary' a.id %}" class="mt-4">
+        {% csrf_token %}
+        <button class="rounded-xl am-gradient-bg px-4 py-3 text-sm font-semibold text-white" type="submit">Create the summary draft from these scores</button>
+      </form>
+    </div>
+
+    <div class="grid gap-6 md:grid-cols-2">
+      <div class="rounded-3xl border border-am-border bg-am-surface p-6">
+        <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Scores (STEN 1 to 10)</div>
+        <table class="mt-4 w-full text-sm"><tbody>
+          {% for label, score in scores %}<tr class="border-t border-am-border"><td class="py-2 text-zinc-300">{{ label }}</td><td class="py-2 text-right font-semibold">{{ score }}</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="rounded-3xl border border-am-border bg-am-surface p-6">
+        <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">AQR reports</div>
+        <ul class="mt-4 space-y-3 text-sm">
+          {% for r in reports %}
+            <li class="flex items-center justify-between gap-3 rounded-2xl border border-am-border bg-am-alt/70 px-4 py-3">
+              <span>{{ r.get_report_type_display }}<span class="block text-xs text-zinc-500">{{ r.original_name }}</span></span>
+              <a href="{% url 'report_download' r.id %}" class="rounded-lg border border-am-cyan/40 px-3 py-1.5 text-am-cyan">Download</a>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if missing %}
+          <form method="post" enctype="multipart/form-data" action="{% url 'frontend:mtq_assessment_add_reports' a.id %}" class="mt-5">
+            {% csrf_token %}
+            <label for="more" class="mb-2 block text-sm text-zinc-300">Add the optional report(s): {% for t in missing %}{{ t|capfirst }}{% if not forloop.last %}, {% endif %}{% endfor %}</label>
+            <input id="more" name="reports" type="file" accept="application/pdf,.pdf" multiple required class="w-full rounded-xl border border-am-border bg-am-alt px-4 py-3 text-[#e0e1ec]">
+            <p class="mt-2 text-xs text-zinc-500">They must carry exactly the same scores as this assessment.</p>
+            <button class="mt-3 rounded-xl border border-am-border px-4 py-2 text-sm text-zinc-200" type="submit">Add reports</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if summaries %}
+    <div class="rounded-3xl border border-am-border bg-am-surface p-6">
+      <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Summaries</div>
+      <ul class="mt-4 space-y-2 text-sm">
+        {% for s in summaries %}<li><a class="text-am-cyan" href="{% url 'summary_view' s.id %}">Preview</a> · {{ s.get_status_display }} · cycle {{ s.cycle.cycle_number }} · <a class="text-am-cyan" href="{% url 'admin:programs_athletesummary_change' s.id %}">Edit</a></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -393,25 +393,56 @@ class CycleReportAdmin(admin.ModelAdmin):
         return format_html('<a href="{}">Download (logged)</a>', reverse("report_download", args=[obj.pk]))
 
 
+class AthleteSummaryAdminForm(forms.ModelForm):
+    """Adds the optional import of an existing summary and the acknowledgement of the consistency warnings."""
+
+    import_file = forms.FileField(
+        required=False, label="Import an existing summary",
+        help_text="A Word file (.docx), a text PDF, or an image (.png / .jpg, kept beside the editor for reference). "
+                  "Sections are matched by their headings; anything that does not match goes to the coach notes. "
+                  "Scores always come from the AQR reports, never from this file.",
+    )
+    acknowledge_warnings = forms.BooleanField(
+        required=False, label="I have reviewed the consistency warnings above and want to publish anyway")
+    warnings_shown_hash = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    class Meta:
+        model = AthleteSummary
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .services import summary_import
+
+        inst = self.instance
+        w = summary_import.consistency_warnings(inst) if inst.pk and inst.content else []
+        h = summary_import.warnings_hash(w)
+        self.fields["warnings_shown_hash"].initial = h
+        self.fields["acknowledge_warnings"].initial = bool(w) and inst.warnings_ack_hash == h
+
+
 @admin.register(AthleteSummary)
 class AthleteSummaryAdmin(admin.ModelAdmin):
-    """The Elite athlete summary. Generate the draft from the MTQPlus scores, edit any line, preview, then approve.
-    Athletes see it (and its PDF) only once it is approved."""
+    """The Elite athlete summary. Generate the draft from the MTQPlus scores (or import an existing summary), edit any
+    line, preview, then approve. Athletes see it (and its PDF) only once it is approved."""
 
-    list_display = ("cycle", "status", "assessor", "approved_by", "approved_at", "preview_links")
-    list_filter = ("status",)
+    form = AthleteSummaryAdminForm
+    list_display = ("cycle", "status", "source", "mtq_assessment", "approved_by", "approved_at", "preview_links")
+    list_filter = ("status", "source")
     autocomplete_fields = ("cycle",)
-    readonly_fields = ("scores", "preview_links", "approved_by", "approved_at", "created_at", "updated_at")
+    readonly_fields = ("scores", "source", "preview_links", "consistency_view", "reference_view", "approved_by",
+                       "approved_at", "created_at", "updated_at")
     actions = ["generate_draft", "approve"]
     fieldsets = (
-        ("Cycle", {"fields": ("cycle", "status", "assessor", "approved_by", "approved_at", "is_active")}),
+        ("Cycle", {"fields": ("cycle", "status", "mtq_assessment", "assessor", "source", "approved_by", "approved_at", "is_active")}),
+        ("Check before approving", {"fields": ("consistency_view", "acknowledge_warnings", "warnings_shown_hash")}),
         ("MTQPlus summary", {
-            "fields": ("preview_links", "scores", "content"),
-            "description": "Use the action 'Generate / refresh the draft from the MTQPlus scores' on the list page, then "
-                           "edit any line in the content below (it is JSON: change the text between the quotes only). "
-                           "The assessor's name and licence number are printed on the summary: set the assessor and "
-                           "add the licence number on their staff profile.",
+            "fields": ("preview_links", "scores", "content", "coach_notes"),
+            "description": "Use the action 'Generate / refresh the draft from the MTQPlus scores' on the list page, or import an "
+                           "existing summary below. Edit any line in the content (it is JSON: change the text between the "
+                           "quotes only). The assessor's name and licence number come from the MTQ assessment.",
         }),
+        ("Import an existing summary", {"fields": ("import_file", "reference_view", "reference_name")}),
         ("Strengths", {"fields": ("strengths",), "classes": ("collapse",)}),
         ("Response cycle", {"fields": ("response_thoughts", "response_emotions", "response_physical",
                                        "response_behaviour"), "classes": ("collapse",)}),
@@ -432,20 +463,77 @@ class AthleteSummaryAdmin(admin.ModelAdmin):
         return format_html('<a href="{}" target="_blank">Preview</a> &nbsp;|&nbsp; <a href="{}">PDF</a>',
                            reverse("summary_view", args=[obj.pk]), reverse("summary_pdf", args=[obj.pk]))
 
+    @admin.display(description="Consistency with the scores")
+    def consistency_view(self, obj):
+        from .services import summary_import
+
+        if not obj.pk or not obj.content:
+            return "Nothing to check yet."
+        w = summary_import.consistency_warnings(obj)
+        unlinked = summary_import.unlinked_items(obj)
+        parts = []
+        if w:
+            ack = obj.warnings_ack_hash == summary_import.warnings_hash(w)
+            parts.append(format_html("<p style='color:#b45309'><b>{} warning(s){}</b></p><ul>{}</ul>", len(w),
+                                     " (acknowledged)" if ack else ": tick the box below to approve anyway",
+                                     format_html_join("", "<li>{}</li>", ((x,) for x in w))))
+        else:
+            parts.append(format_html("<p style='color:#15803d'><b>No conflicts with the scores.</b></p>"))
+        if unlinked:
+            parts.append(format_html("<p>Not linked to a factor (not checked): {}</p>", ", ".join(unlinked)))
+        return format_html("{}", format_html_join("", "{}", ((p,) for p in parts)))
+
+    @admin.display(description="Reference")
+    def reference_view(self, obj):
+        if not obj.pk or not obj.reference_file:
+            return "None"
+        url = reverse("summary_reference", args=[obj.pk])
+        name = obj.reference_name or "reference"
+        if name.lower().endswith((".png", ".jpg", ".jpeg")):
+            return format_html('<a href="{0}" target="_blank"><img src="{0}" alt="Reference summary" style="max-width:420px;border:1px solid #ccc"></a>', url)
+        return format_html('<a href="{}">{}</a> (original imported file)', url, name)
+
     def _approval_problems(self, obj):
-        from .services import mtq_summary
+        from .services import mtq_summary, summary_import
 
         problems = []
         if not obj.content:
             problems.append("generate the summary first")
         name, licence = mtq_summary.assessor_details(obj)
         if not name:
-            problems.append("set the assessor")
+            problems.append("set the MTQ assessment (its assessor is printed on the summary)")
         elif not licence:
-            problems.append(f"{name} has no MTQ licence number on their staff profile")
+            problems.append(f"{name} has no licence number recorded")
+        pending = summary_import.warnings_pending(obj) if obj.content else []
+        if pending:
+            problems.append(f"{len(pending)} consistency warning(s) must be acknowledged (tick the box on the summary page)")
         return problems
 
     def save_model(self, request, obj, form, change):
+        from .services import summary_import
+
+        upload = form.cleaned_data.get("import_file")
+        if upload:
+            try:
+                report = summary_import.import_summary(obj, upload)
+                if report["kind"] == "image":
+                    self.message_user(request, "Image saved as a reference beside the editor (no text is read from images).", messages.SUCCESS)
+                else:
+                    self.message_user(request, f"Imported: {', '.join(report['found']) or 'nothing'}. Source: {report['source']}."
+                                      + (" Text that matched no section is in the coach notes." if report["coach_notes_added"] else ""),
+                                      messages.SUCCESS)
+            except (summary_import.ImportError_, ValueError) as exc:
+                self.message_user(request, f"Import failed: {' '.join(getattr(exc, 'messages', [str(exc)]))}", messages.ERROR)
+        w = summary_import.consistency_warnings(obj) if obj.content else []
+        h = summary_import.warnings_hash(w)
+        if w and form.cleaned_data.get("acknowledge_warnings"):
+            if form.cleaned_data.get("warnings_shown_hash") == h:
+                obj.warnings_ack_hash = h
+            else:  # the warnings changed during this save (an edit or an import): they have not been reviewed yet
+                obj.warnings_ack_hash = ""
+                self.message_user(request, "The warnings changed with this save. Review them and tick the box again.", messages.WARNING)
+        elif obj.warnings_ack_hash != h:
+            obj.warnings_ack_hash = ""
         if obj.status == SummaryStatusChoices.APPROVED and not obj.approved_at:
             problems = self._approval_problems(obj)
             if problems:
@@ -463,8 +551,6 @@ class AthleteSummaryAdmin(admin.ModelAdmin):
 
         for s in queryset:
             try:
-                if not s.assessor_id:
-                    s.assessor = request.user
                 mtq_summary.generate(s)
                 self.message_user(request, f"{s}: draft generated. Edit, preview, then approve.", messages.SUCCESS)
             except (mtq_summary.MissingScores, ValueError) as exc:

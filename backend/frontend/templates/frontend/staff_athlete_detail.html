@@ -26,6 +26,10 @@
              class="rounded-xl border border-am-border px-4 py-3 text-sm text-zinc-200 transition hover:bg-am-alt">
             Edit Athlete
           </a>
+          <a href="{% url 'frontend:mtq_upload' %}?athlete={{ athlete.id }}"
+             class="rounded-xl border border-am-cyan/40 px-4 py-3 text-sm text-am-cyan transition hover:bg-am-alt">
+            Upload MTQPlus reports
+          </a>
           <a href="{% url 'frontend:assessment_create' %}?athlete={{ athlete.id }}"
              class="rounded-xl am-gradient-bg px-4 py-3 text-sm font-semibold text-white transition hover:bg-am-cyan">
             Book Assessment
