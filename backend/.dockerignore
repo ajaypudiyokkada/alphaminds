@@ -6,3 +6,4 @@ __pycache__
 backup
 .gitstaticfiles
 frontend/tailwind/node_modules
+private_media

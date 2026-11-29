@@ -32,6 +32,9 @@ services:
       DB_ENGINE: django.db.backends.postgresql
       DB_HOST: db
       DB_PORT: "5432"
+      PRIVATE_MEDIA_ROOT: /app/private_media   # MTQ reports; never served by URL
+    volumes:
+      - private_media:/app/private_media
     depends_on:
       db:
         condition: service_healthy
@@ -50,3 +53,5 @@ networks:
 volumes:
   pgdata:
     name: alphaminds_pgdata
+  private_media:
+    name: alphaminds_private_media

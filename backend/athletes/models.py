@@ -277,6 +277,12 @@ class AthleteCenter(TimeStampedActiveModel):
         return f"{self.athlete} - {self.center}"
 
 
+class ParticipationFormat(models.TextChoices):
+    CONVENTIONAL = "conventional", "Conventional"
+    WALK_IN = "walk_in", "Walk-in"
+    TRAVELLING = "travelling", "Travelling"
+
+
 class AthleteEnrollment(TimeStampedActiveModel):
     athlete = models.ForeignKey(
         "athletes.Athlete",
@@ -303,6 +309,10 @@ class AthleteEnrollment(TimeStampedActiveModel):
     start_date = models.DateField(db_index=True)
     end_date = models.DateField(null=True, blank=True, db_index=True)
     batch_name = models.CharField(max_length=100, blank=True)
+    participation_format = models.CharField(
+        max_length=20, choices=ParticipationFormat.choices, default=ParticipationFormat.CONVENTIONAL,
+        help_text="How the athlete takes part. Separate from the program tier. No rules attached yet (pending SME).",
+    )
     metadata = models.JSONField(default=dict, blank=True)
 
     class Meta:

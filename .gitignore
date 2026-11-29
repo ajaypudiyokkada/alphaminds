@@ -28,3 +28,7 @@ backend/design/screenshots/
 # Private keys / certificates (never commit)
 backend/*key*
 *.pem
+
+# private uploads (MTQ reports)
+private_media/
+backend/private_media/

@@ -25,6 +25,7 @@ env = environ.Env(
     CONTACT_HOURS=(str, ''),
     TURNSTILE_SITE_KEY=(str, ''),
     TURNSTILE_SECRET_KEY=(str, ''),
+    PRIVATE_MEDIA_ROOT=(str, ''),
 )
 environ.Env.read_env(BASE_DIR / '.env')
 
@@ -133,6 +134,10 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "core.storage.LenientManifestStaticFilesStorage"},
 }
+
+# Private uploads (MTQ reports). NOT under static or media: no URL maps to this folder, so a file can only be
+# read through a permission-checked view. In Docker, mount a volume here (see docs/DEPLOY.md).
+PRIVATE_MEDIA_ROOT = Path(env('PRIVATE_MEDIA_ROOT') or BASE_DIR / "private_media")
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

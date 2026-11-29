@@ -12,7 +12,7 @@ direction), adds the Application metrics and creates the Elite program template.
 from django.apps import apps
 from django.core.management.base import BaseCommand
 
-from kpis.services.method_kpis import classification_report, seed_kpis
+from kpis.services.method_kpis import classification_report, mtq_structure, seed_kpis
 from programs.services.method_programs import seed_programs
 
 
@@ -40,3 +40,6 @@ class Command(BaseCommand):
         self.stdout.write(f"\nStill stored as text (unclear what is stored): {len(report['text_type'])}")
         for line in report["text_type"]:
             self.stdout.write("  " + line)
+        self.stdout.write("\nMTQPlus structure as stored:")
+        for line in mtq_structure(apps):
+            self.stdout.write(line)

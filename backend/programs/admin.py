@@ -3,11 +3,16 @@ import json
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.widgets import FilteredSelectMultiple
+from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
 from kpis.models import KPIProtocol
 
-from .models import AthleteGoal, Program, ProgramCycle, ProgramSession, ProgramTemplate
+from .models import (
+    AthleteGoal, AthleteSummary, CycleReport, CycleReview, Program, ProgramCycle, ProgramSession, ProgramTemplate,
+    ReportDownloadLog, SummaryStatusChoices,
+)
 from .services import cycles as cycle_rules
 
 
@@ -25,67 +30,104 @@ def _pillar_field(label):
     )
 
 
-class ProgramTemplateAdminForm(forms.ModelForm):
-    """Edit baseline_requirements as one protocol multi-select per pillar. It is still saved into the same
-    JSON field ({pillar_slug: [protocol codes]}), so nothing else changes."""
+PILLAR_CHOICES = [
+    ("personality-growth", "Personality Growth"), ("cognitive-performance", "Cognitive Performance"),
+    ("emotional-regulation", "Emotional Regulation"), ("adaptability-resilience", "Adaptability & Resilience"),
+    ("social-connectedness", "Social Connectedness"),
+]
 
-    # (pillar slug, form field name). The five pillars are fixed by design (core/pillars.py).
-    PILLAR_FIELDS = [
-        ("personality-growth", "required_personality_growth"),
-        ("cognitive-performance", "required_cognitive_performance"),
-        ("emotional-regulation", "required_emotional_regulation"),
-        ("adaptability-resilience", "required_adaptability_resilience"),
-        ("social-connectedness", "required_social_connectedness"),
-    ]
-    required_personality_growth = _pillar_field("Personality Growth")
-    required_cognitive_performance = _pillar_field("Cognitive Performance")
-    required_emotional_regulation = _pillar_field("Emotional Regulation")
-    required_adaptability_resilience = _pillar_field("Adaptability & Resilience")
-    required_social_connectedness = _pillar_field("Social Connectedness")
+
+class ProgramTemplateAdminForm(forms.ModelForm):
+    """Edit baseline_requirements and reassessment_requirements as one protocol multi-select per pillar plus an
+    "optional pillars" list each. They are saved into the same JSON fields
+    ({pillar_slug: {"protocols": [codes], "optional": bool}})."""
+
+    # (pillar slug, baseline field, re-assessment field). The five pillars are fixed (core/pillars.py).
+    PILLAR_FIELDS = [(slug, "required_" + slug.replace("-", "_")) for slug, _ in PILLAR_CHOICES]
+    REASSESS_FIELDS = [(slug, "reassess_" + slug.replace("-", "_")) for slug, _ in PILLAR_CHOICES]
+
+    for _slug, _label in PILLAR_CHOICES:
+        locals()["required_" + _slug.replace("-", "_")] = _pillar_field(_label)
+        locals()["reassess_" + _slug.replace("-", "_")] = _pillar_field(_label)
+    optional_pillars = forms.MultipleChoiceField(
+        required=False, widget=forms.CheckboxSelectMultiple, label="Optional pillars (baseline)", choices=PILLAR_CHOICES,
+        help_text="An optional pillar is still listed on the checklist but never blocks a stage.",
+    )
+    reassess_optional_pillars = forms.MultipleChoiceField(
+        required=False, widget=forms.CheckboxSelectMultiple, label="Optional pillars (re-assessment)",
+        choices=PILLAR_CHOICES,
+        help_text="Elite: Personality Growth is optional so a paid MTQPlus is not forced every cycle.",
+    )
+    del _slug, _label
 
     class Meta:
         model = ProgramTemplate
         fields = "__all__"
 
+    # (field list, optional-field name, JSON attribute, requirements() flag)
+    SETS = [
+        ("PILLAR_FIELDS", "optional_pillars", "baseline_requirements", False),
+        ("REASSESS_FIELDS", "reassess_optional_pillars", "reassessment_requirements", True),
+    ]
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        current = (self.instance.baseline_requirements or {}) if self.instance.pk else {}
-        for slug, name in self.PILLAR_FIELDS:
-            field = self.fields[name]
-            field.queryset = (
-                KPIProtocol.objects.filter(framework__domain__slug=slug, is_active=True)
-                .select_related("framework")
-                .order_by("framework__display_order", "framework__name", "display_order", "name")
-            )
-            field.help_text = "Protocols that must have a completed assessment for the baseline of this pillar."
-            self.initial[name] = list(current.get(slug, []))
+        for fields_attr, optional_name, _, reassessment in self.SETS:
+            current = self.instance.requirements(reassessment=reassessment) if self.instance.pk else {}
+            self.initial[optional_name] = [s for s, r in current.items() if r["optional"]]
+            for slug, name in getattr(self, fields_attr):
+                field = self.fields[name]
+                field.queryset = (
+                    KPIProtocol.objects.filter(framework__domain__slug=slug, is_active=True)
+                    .select_related("framework")
+                    .order_by("framework__display_order", "framework__name", "display_order", "name")
+                )
+                field.help_text = ("Protocols that must have a completed assessment for the "
+                                   + ("re-assessment" if reassessment else "baseline") + " of this pillar.")
+                self.initial[name] = list(current.get(slug, {}).get("protocols", []))
 
     def save(self, commit=True):
-        data = dict(self.instance.baseline_requirements or {})
-        for slug, name in self.PILLAR_FIELDS:
-            chosen = [p.code for p in self.cleaned_data.get(name, [])]
-            kept = [c for c in data.get(slug, []) if c in chosen]  # keep the existing order
-            data[slug] = kept + [c for c in chosen if c not in kept]
-        self.instance.baseline_requirements = data
+        for fields_attr, optional_name, attr, reassessment in self.SETS:
+            if reassessment and not self.instance.reassessment_requirements:
+                data = self.instance.requirements(reassessment=True)  # falls back to the baseline
+            else:
+                data = self.instance.requirements(reassessment=reassessment)
+            optional = set(self.cleaned_data.get(optional_name, []))
+            for slug, name in getattr(self, fields_attr):
+                chosen = [p.code for p in self.cleaned_data.get(name, [])]
+                old = data.get(slug, {}).get("protocols", [])
+                kept = [c for c in old if c in chosen]  # keep the existing order
+                data[slug] = {"protocols": kept + [c for c in chosen if c not in kept], "optional": slug in optional}
+            setattr(self.instance, attr, data)
         return super().save(commit=commit)
 
 
 @admin.register(ProgramTemplate)
 class ProgramTemplateAdmin(admin.ModelAdmin):
     form = ProgramTemplateAdminForm
-    list_display = ("name", "tier", "program_type", "duration_weeks", "sessions_per_week", "is_active")
-    list_filter = ("tier", "is_active")
+    list_display = ("name", "tier", "review_status", "program_type", "duration_weeks", "sessions_per_week", "is_active")
+    list_filter = ("tier", "review_status", "is_active")
     search_fields = ("name",)
     filter_horizontal = ("protocols",)
-    readonly_fields = ("baseline_requirements_view", "created_at", "updated_at")
+    readonly_fields = ("baseline_requirements_view", "reassessment_requirements_view", "created_at", "updated_at")
     fieldsets = (
-        ("Core", {"fields": ("tier", "name", "program_type", "description", "is_active")}),
-        ("Cycle", {"fields": ("duration_weeks", "sessions_per_week", "default_cycle_plan")}),
+        ("Core", {"fields": ("tier", "name", "program_type", "description", "review_status", "is_active")}),
+        ("Cycle (default length: draft, pending SME)", {"fields": ("duration_weeks", "sessions_per_week", "default_cycle_plan")}),
         ("Baseline: required assessments per pillar", {
-            "fields": tuple(name for _, name in ProgramTemplateAdminForm.PILLAR_FIELDS) + ("baseline_requirements_view",),
-            "description": "The baseline is complete when every protocol chosen here has a completed assessment, "
+            "fields": tuple(name for _, name in ProgramTemplateAdminForm.PILLAR_FIELDS)
+                      + ("optional_pillars", "baseline_requirements_view"),
+            "description": "DRAFT, pending SME: pillars 2 to 5 for Elite and everything for Basic / Intermediate. "
+                           "Elite personality is MTQ only; Basic / Intermediate use the personality type profile. "
+                           "The baseline is complete when every protocol chosen here has a completed assessment, "
                            "however many visits that takes. Choose protocols per pillar; the saved value is "
                            "shown read-only below.",
+        }),
+        ("Re-assessment: required assessments per pillar", {
+            "fields": tuple(name for _, name in ProgramTemplateAdminForm.REASSESS_FIELDS)
+                      + ("reassess_optional_pillars", "reassessment_requirements_view"),
+            "description": "What must be re-assessed before a cycle can be completed. Elite: the baseline list with "
+                           "Personality Growth optional. If MTQ is not re-taken, the next cycle's interpretation uses "
+                           "the latest MTQ on record.",
         }),
         ("Protocols this template uses", {"fields": ("protocols",), "classes": ("collapse",)}),
         ("Metadata", {"fields": ("metadata",), "classes": ("collapse",)}),
@@ -95,6 +137,11 @@ class ProgramTemplateAdmin(admin.ModelAdmin):
     @admin.display(description="Saved value (JSON)")
     def baseline_requirements_view(self, obj):
         return format_html("<pre style='margin:0'>{}</pre>", json.dumps(obj.baseline_requirements or {}, indent=2))
+
+
+    @admin.display(description="Saved value (JSON)")
+    def reassessment_requirements_view(self, obj):
+        return format_html("<pre style='margin:0'>{}</pre>", json.dumps(obj.reassessment_requirements or {}, indent=2))
 
 
 # ── Program ───────────────────────────────────────────────────────────────────
@@ -165,13 +212,15 @@ class ProgramCycleAdmin(admin.ModelAdmin):
     search_fields = ("program__athlete__full_name",)
     autocomplete_fields = ("program",)
     filter_horizontal = ("focus_pillars",)
-    readonly_fields = ("stage", "baseline_checklist_view", "created_at", "updated_at")
+    readonly_fields = ("stage", "baseline_checklist_view", "interpretation_view", "created_at", "updated_at")
     inlines = [ProgramSessionInline, AthleteGoalInline]
     actions = ["advance_stage", "complete_cycle"]
     fieldsets = (
         ("Cycle", {"fields": ("program", "cycle_number", "stage", "start_date", "end_date", "is_active")}),
         ("Plan", {"fields": ("focus_pillars", "plan_notes")}),
         ("Baseline", {"fields": ("baseline_source", "baseline_checklist_view")}),
+        ("Interpretation, summary and review (Elite)", {"fields": ("interpretation_view",)}),
+        ("GROW (goal setting)", {"fields": ("grow_goal", "grow_reality", "grow_options", "grow_way_forward")}),
         ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
 
@@ -189,6 +238,29 @@ class ProgramCycleAdmin(admin.ModelAdmin):
         return format_html("<p><b>{}</b></p><ul>{}</ul>",
                            "Complete" if checklist["complete"] else "Not complete", rows)
 
+    @admin.display(description="Reports, summary, review")
+    def interpretation_view(self, obj):
+        if not obj.pk:
+            return "Save the cycle first."
+        summary = AthleteSummary.objects.filter(cycle=obj).first()
+        mtq = cycle_rules.latest_mtq(obj)
+        if mtq is None:
+            mtq_text = "none on record"
+        else:
+            where = mtq.program_session.cycle.cycle_number if mtq.program_session_id else None
+            mtq_text = f"{timezone.localtime(mtq.assessed_on):%d %b %Y}" + (
+                f" (taken in cycle {where})" if where else "")
+            if where == obj.cycle_number:
+                mtq_text += ", taken this cycle"
+            elif obj.baseline_source_id:
+                mtq_text += ": not re-taken this cycle, so interpretation uses this one"
+        return format_html(
+            "<ul><li>Latest MTQ on record: {}</li><li>MTQ reports uploaded: {}</li><li>Athlete summary: {}</li><li>Cycle review: {}</li></ul>",
+            mtq_text, obj.reports.filter(is_active=True).count(),
+            summary.get_status_display() if summary else "not written",
+            "done" if CycleReview.objects.filter(cycle=obj).exists() else "not done",
+        )
+
     @admin.action(description="Move to the next stage (checks the stage rules)")
     def advance_stage(self, request, queryset):
         for cycle in queryset:
@@ -203,8 +275,9 @@ class ProgramCycleAdmin(admin.ModelAdmin):
         for cycle in queryset:
             try:
                 nxt = cycle_rules.complete_cycle(cycle)
-                self.message_user(request, f"{cycle}: completed. Cycle {nxt.cycle_number} is at goal setting.",
-                                  messages.SUCCESS)
+                text = (f"Cycle {nxt.cycle_number} is at {nxt.get_stage_display()}." if nxt
+                        else "The review decided to complete the program.")
+                self.message_user(request, f"{cycle}: completed. {text}", messages.SUCCESS)
             except cycle_rules.StageError as exc:
                 self.message_user(request, f"{cycle}: not completed. " + " ".join(exc.messages), messages.ERROR)
 
@@ -265,4 +338,115 @@ class AthleteGoalAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         if not obj.created_by_id:
             obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+# ── Interpretation: reports, summary, review ─────────────────────────────────
+
+def _scoped_to_centre(request, qs, prefix):
+    """Non-superusers only see rows of athletes enrolled at their own centre."""
+    if request.user.is_superuser:
+        return qs
+    profile = getattr(request.user, "staff_profile", None)
+    if profile is None:
+        return qs.none()
+    return qs.filter(**{f"{prefix}__enrollments__center": profile.center,
+                        f"{prefix}__enrollments__is_active": True}).distinct()
+
+
+class ReportDownloadInline(admin.TabularInline):
+    model = ReportDownloadLog
+    extra = 0
+    can_delete = False
+    fields = ("user", "downloaded_at", "ip_address")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(CycleReport)
+class CycleReportAdmin(admin.ModelAdmin):
+    """MTQ report PDFs: private. Download only through the permission-checked link."""
+
+    list_display = ("cycle", "report_type", "original_name", "download_link", "created_at")
+    list_filter = ("report_type",)
+    autocomplete_fields = ("cycle",)
+    readonly_fields = ("original_name", "uploaded_by", "download_link", "created_at")
+    inlines = [ReportDownloadInline]
+    fields = ("cycle", "report_type", "file", "download_link", "original_name", "uploaded_by", "is_active", "created_at")
+
+    def get_queryset(self, request):
+        return _scoped_to_centre(request, super().get_queryset(request), "cycle__program__athlete")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.uploaded_by = request.user
+        if "file" in form.changed_data and getattr(obj.file, "name", ""):
+            obj.original_name = getattr(form.cleaned_data.get("file"), "name", "") or obj.original_name
+        super().save_model(request, obj, form, change)
+
+    @admin.display(description="Download")
+    def download_link(self, obj):
+        if not obj.pk:
+            return "-"
+        return format_html('<a href="{}">Download (logged)</a>', reverse("report_download", args=[obj.pk]))
+
+
+@admin.register(AthleteSummary)
+class AthleteSummaryAdmin(admin.ModelAdmin):
+    """The Elite athlete summary. Athletes see it only once it is approved."""
+
+    list_display = ("cycle", "status", "approved_by", "approved_at")
+    list_filter = ("status",)
+    autocomplete_fields = ("cycle",)
+    readonly_fields = ("approved_by", "approved_at", "created_at", "updated_at")
+    actions = ["approve"]
+    fieldsets = (
+        ("Cycle", {"fields": ("cycle", "status", "approved_by", "approved_at", "is_active")}),
+        ("Strengths", {"fields": ("strengths",)}),
+        ("Response cycle", {"fields": ("response_thoughts", "response_emotions", "response_physical",
+                                       "response_behaviour")}),
+        ("Development", {"fields": ("development_priorities", "growth_inhibitor_1", "growth_inhibitor_2",
+                                    "growth_inhibitor_3")}),
+        ("Action framework", {"fields": ("action_notice", "action_choose", "action_reinforce")}),
+        ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+    )
+
+    def get_queryset(self, request):
+        return _scoped_to_centre(request, super().get_queryset(request), "cycle__program__athlete")
+
+    def save_model(self, request, obj, form, change):
+        if obj.status == SummaryStatusChoices.APPROVED and not obj.approved_at:
+            obj.approved_by, obj.approved_at = request.user, timezone.now()
+        elif obj.status != SummaryStatusChoices.APPROVED:
+            obj.approved_by = obj.approved_at = None
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="Approve the selected summaries")
+    def approve(self, request, queryset):
+        n = queryset.exclude(status=SummaryStatusChoices.APPROVED).update(
+            status=SummaryStatusChoices.APPROVED, approved_by=request.user, approved_at=timezone.now())
+        self.message_user(request, f"{n} summary(ies) approved.")
+
+
+@admin.register(CycleReview)
+class CycleReviewAdmin(admin.ModelAdmin):
+    list_display = ("cycle", "decision", "reviewed_by", "reviewed_at")
+    list_filter = ("decision",)
+    autocomplete_fields = ("cycle",)
+    readonly_fields = ("reviewed_by", "reviewed_at", "created_at", "updated_at")
+    fieldsets = (
+        ("Cycle", {"fields": ("cycle", "decision", "reviewed_by", "reviewed_at", "is_active")}),
+        ("Evidence of progress", {"fields": ("coach_observations", "sporting_application_notes",
+                                             "athlete_reflection", "application_ratings_summary")}),
+        ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+    )
+
+    def get_queryset(self, request):
+        return _scoped_to_centre(request, super().get_queryset(request), "cycle__program__athlete")
+
+    def save_model(self, request, obj, form, change):
+        if not obj.reviewed_at:
+            obj.reviewed_by, obj.reviewed_at = request.user, timezone.now()
         super().save_model(request, obj, form, change)

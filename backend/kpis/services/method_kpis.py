@@ -139,6 +139,8 @@ def classify(fw, proto, name, dtype):
         return "training", False, None, "training"
     if f in ("Myers-Briggs Type Indicator", "SMART Goal"):
         return "assessment", False, None, "not scored (subjective)"
+    if f == "MTQ Assessment":  # Personality Growth is shown as a profile, never turned into a 0-100 score
+        return "assessment", False, HIGHER, "profile (not scored)"
     if (p, n) in OVERALL_OF_SUBSCORES:
         return "assessment", False, HIGHER, "derived overall"
     if (p, n) in UNSURE:
@@ -294,6 +296,75 @@ def seed_application_metrics(apps):
     return made
 
 
+# MTQPlus: Overall, the 4 Cs and the 8 factors. Codes of the existing factor metrics never change.
+MTQ_FW = "MTQ Assessment"
+MTQ_PREFIX = "identity-purpose-mtq-assessment"
+MTQ_FACTOR_NAMES = {  # code suffix -> official factor name
+    "control-control-life": "Life Control",
+    "control-control-self": "Emotional Control",
+    "commitment-goal-orientation": "Goal Orientation",
+    "commitment-achievement-orientation": "Achievement Orientation",
+    "challenge-risk-orientation": "Risk Orientation",
+    "challenge-learning-orientation": "Learning Orientation",
+    "confidence-confidence-abilities": "Confidence in Abilities",
+    "confidence-confidence-interpersonal": "Interpersonal Confidence",
+}
+MTQ_CS = ["control", "commitment", "challenge", "confidence"]
+
+
+def seed_mtq(apps):
+    """Official MTQPlus names, a score for each of the 4 Cs, and STEN 1-10 on every MTQ metric."""
+    Metric = apps.get_model("kpis", "MetricDefinition")
+    Protocol = apps.get_model("kpis", "KPIProtocol")
+    Value = apps.get_model("assessments", "AssessmentMetricValue")
+    renamed = 0
+    for suffix, name in MTQ_FACTOR_NAMES.items():
+        m = Metric.objects.filter(code=f"{MTQ_PREFIX}-{suffix}").first()
+        if m and (m.name != name or m.label != name):
+            m.name = m.label = name
+            m.save()
+            renamed += 1
+    added = 0
+    for c in MTQ_CS:
+        proto = Protocol.objects.filter(code=f"{MTQ_PREFIX}-{c}").first()
+        if not proto:
+            continue
+        name = f"{c.capitalize()} (C score)"
+        obj, made = Metric.objects.get_or_create(
+            code=f"{MTQ_PREFIX}-{c}-c-score",
+            defaults=dict(protocol=proto, name=name, label=name, value_data_type="integer", units="STEN",
+                          display_order=0, metric_kind="assessment", counts_in_score=False,
+                          interpretation_direction=HIGHER, is_higher_better=True, is_required=False),
+        )
+        added += made
+    mtq = Metric.objects.filter(protocol__framework__name=MTQ_FW)
+    mtq.update(units="STEN", min_value=Decimal("1"), max_value=Decimal("10"),
+               metric_kind="assessment", counts_in_score=False)
+    Value.objects.filter(metric_definition__in=mtq, units="Scale (1-10)").update(units="STEN")
+    return {"renamed": renamed, "c_scores_added": added, "mtq_metrics": mtq.count()}
+
+
+def mtq_structure(apps):
+    """The MTQ data as stored: Overall, the 4 Cs (with their factors). For the report."""
+    Metric = apps.get_model("kpis", "MetricDefinition")
+    rows = Metric.objects.filter(protocol__framework__name=MTQ_FW).select_related("protocol")
+    by = defaultdict(list)
+    for m in rows.order_by("display_order", "name"):
+        by[m.protocol.code.rsplit("-", 1)[-1]].append(m)
+
+    def fmt(m):
+        return f"{m.name} [{m.units}, {int(m.min_value)}-{int(m.max_value)}]" if m.min_value is not None else m.name
+
+    lines = ["MTQPlus"]
+    lines += [f"  Overall Mental Toughness: {', '.join(fmt(m) for m in by['overall'])}"]
+    for c in MTQ_CS:
+        c_score = [m for m in by[c] if m.code.endswith("-c-score")]
+        factors = [m for m in by[c] if not m.code.endswith("-c-score")]
+        lines.append(f"  {c.capitalize()}: {', '.join(fmt(m) for m in c_score)}")
+        lines += [f"      factor {fmt(m)}" for m in factors]
+    return lines
+
+
 def seed_kpis(apps):
     """Run every KPI step. Safe to repeat."""
     Domain = apps.get_model("kpis", "KPIDomain")
@@ -303,6 +374,7 @@ def seed_kpis(apps):
     out["application_metrics"] = seed_application_metrics(apps)
     out["text_converted"] = len(convert_text_numeric(apps)["converted"])  # before classifying: it needs the types
     out["metrics_classified"] = seed_metric_kinds(apps)
+    out["mtq"] = seed_mtq(apps)
     return out
 
 
