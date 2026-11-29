@@ -1,9 +1,12 @@
+from decimal import Decimal
+
 from django.db import models
 
 from core.choices import (
     CaptureModeChoices,
     ImportanceChoices,
     InterpretationDirectionChoices,
+    MetricKindChoices,
     SourceTypeChoices,
     ValueDataTypeChoices,
 )
@@ -11,7 +14,11 @@ from core.models import TimeStampedActiveModel
 
 
 class KPIDomain(TimeStampedActiveModel):
+    """A pillar. `code` is the stable internal key (framework/protocol codes are built from it);
+    `slug` is the public website slug (core/pillars.py). Filled by the method seed, hence nullable."""
+
     code = models.SlugField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=100, unique=True, null=True, blank=True)
     name = models.CharField(max_length=255, unique=True, db_index=True)
     display_order = models.PositiveIntegerField(default=0, db_index=True)
     description = models.TextField(blank=True)
@@ -91,6 +98,14 @@ class KPIProtocol(TimeStampedActiveModel):
         return f"{self.framework} / {self.name}"
 
 
+# Default score weight from `importance`. Legacy rows hold other text in `importance`; those get weight 1.
+IMPORTANCE_WEIGHTS = {"low": Decimal("0.5"), "medium": Decimal("1"), "high": Decimal("1.5"), "critical": Decimal("2")}
+
+
+def weight_for_importance(importance):
+    return IMPORTANCE_WEIGHTS.get((importance or "").strip().lower(), Decimal("1"))
+
+
 class MetricDefinition(TimeStampedActiveModel):
     protocol = models.ForeignKey(
         "kpis.KPIProtocol",
@@ -127,6 +142,19 @@ class MetricDefinition(TimeStampedActiveModel):
     display_order = models.PositiveIntegerField(default=0, db_index=True)
     metadata = models.JSONField(default=dict, blank=True)
 
+    # Scoring (Step 2 builds the 0-100 pillar score from assessment metrics that count).
+    metric_kind = models.CharField(
+        max_length=20, choices=MetricKindChoices.choices, default=MetricKindChoices.ASSESSMENT, db_index=True,
+    )
+    counts_in_score = models.BooleanField(
+        default=True, db_index=True,
+        help_text="Counts towards the pillar score. Only assessment metrics with a clear direction can count.",
+    )
+    score_weight = models.DecimalField(
+        max_digits=6, decimal_places=3, default=Decimal("1"),
+        help_text="Relative weight inside the pillar score (default derived from importance).",
+    )
+
     class Meta:
         db_table = "metric_definition"
         ordering = ["protocol__display_order", "display_order", "name"]
@@ -138,6 +166,11 @@ class MetricDefinition(TimeStampedActiveModel):
         constraints = [
             models.UniqueConstraint(fields=["protocol", "name"], name="metric_definition_protocol_name_uq"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.metric_kind != MetricKindChoices.ASSESSMENT:
+            self.counts_in_score = False  # training and application metrics never feed the score
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.protocol} / {self.name}"

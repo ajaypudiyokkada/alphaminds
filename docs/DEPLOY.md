@@ -93,6 +93,10 @@ docker cp /tmp/mysql_dump.json alphaminds_backend:/tmp/mysql_dump.json
 docker compose --env-file backend/.env exec backend python manage.py loaddata /tmp/mysql_dump.json
 # expected: Installed 595 object(s) from 1 fixture(s)
 
+# the dump predates the AlphaMinds Method: apply the pillar names, metric kinds and Elite template (safe to repeat)
+docker compose --env-file backend/.env exec backend python manage.py seed_method
+# expected: "KPIs: {'domains_changed': 5, ...}" and a table of 5 pillars (docs/METHOD.md)
+
 docker compose --env-file backend/.env exec backend rm /tmp/mysql_dump.json
 shred -u /tmp/mysql_dump.json
 ```

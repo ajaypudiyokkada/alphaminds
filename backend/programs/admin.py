@@ -1,132 +1,198 @@
-from django.contrib import admin
-from django.urls import reverse
-from django.utils.html import format_html
+from django.contrib import admin, messages
+from django.utils.html import format_html, format_html_join
 
-from .models import Program, ProgramSession, ProgramTemplate, ProgramTypeChoices
+from .models import AthleteGoal, Program, ProgramCycle, ProgramSession, ProgramTemplate
+from .services import cycles as cycle_rules
 
 
 # ── Program Template ──────────────────────────────────────────────────────────
 
 @admin.register(ProgramTemplate)
 class ProgramTemplateAdmin(admin.ModelAdmin):
-    list_display = ("name", "program_type", "duration_weeks", "sessions_per_week", "total_sessions", "is_active")
-    list_filter = ("program_type", "is_active")
+    list_display = ("name", "tier", "program_type", "duration_weeks", "sessions_per_week", "is_active")
+    list_filter = ("tier", "is_active")
     search_fields = ("name",)
     filter_horizontal = ("protocols",)
     readonly_fields = ("created_at", "updated_at")
     fieldsets = (
-        ("Core", {"fields": ("program_type", "name", "description", "is_active")}),
-        ("Schedule", {"fields": ("duration_weeks", "sessions_per_week")}),
-        ("KPI Protocols", {"fields": ("protocols",), "description": "Protocols captured each session"}),
+        ("Core", {"fields": ("tier", "name", "program_type", "description", "is_active")}),
+        ("Cycle", {"fields": ("duration_weeks", "sessions_per_week", "default_cycle_plan")}),
+        ("Baseline", {
+            "fields": ("baseline_requirements", "protocols"),
+            "description": "The baseline is complete when every protocol listed per pillar has a completed "
+                           "assessment, however many visits that takes.",
+        }),
         ("Metadata", {"fields": ("metadata",), "classes": ("collapse",)}),
         ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
 
-    def total_sessions(self, obj):
-        return obj.total_sessions
-    total_sessions.short_description = "Total Sessions"
-
-
-# ── Program Session Inline ────────────────────────────────────────────────────
-
-class ProgramSessionInline(admin.TabularInline):
-    model = ProgramSession
-    extra = 0
-    fields = ("session_number", "scheduled_date", "status", "assessment_link", "coach_notes")
-    readonly_fields = ("session_number", "assessment_link")
-    ordering = ("session_number",)
-
-    def assessment_link(self, obj):
-        if obj.assessment_session_id:
-            url = reverse("admin:assessments_assessmentsession_change", args=[obj.assessment_session_id])
-            return format_html('<a href="{}">View KPI Data</a>', url)
-        if not obj.pk:
-            return "—"
-        # Link to create a new assessment pre-filled for this session
-        program = obj.program
-        params = []
-        if program.enrollment_id:
-            params.append(f"enrollment={program.enrollment_id}")
-        else:
-            params.append(f"athlete={program.athlete_id}")
-            enrollment = program.athlete.enrollments.filter(is_active=True, status="active").first()
-            if enrollment:
-                params.append(f"center={enrollment.center_id}")
-                params.append(f"sport={enrollment.sport_id}")
-        url = reverse("admin:assessments_assessmentsession_add")
-        if params:
-            url += "?" + "&".join(params)
-        return format_html('<a href="{}">+ Capture KPIs</a>', url)
-    assessment_link.short_description = "KPI Data"
-
 
 # ── Program ───────────────────────────────────────────────────────────────────
 
+class ProgramCycleInline(admin.TabularInline):
+    model = ProgramCycle
+    extra = 0
+    fields = ("cycle_number", "stage", "start_date", "end_date", "baseline_source")
+    readonly_fields = ("stage",)
+    show_change_link = True
+
+
 @admin.register(Program)
 class ProgramAdmin(admin.ModelAdmin):
-    list_display = (
-        "athlete", "program_type", "status", "start_date", "end_date",
-        "mtq_total_score", "session_progress", "is_active",
-    )
-    list_filter = ("program_type", "status", "is_active")
+    list_display = ("athlete", "template", "status", "start_date", "current_stage", "is_active")
+    list_filter = ("template__tier", "status", "is_active")
     search_fields = ("athlete__full_name", "notes")
-    autocomplete_fields = ("athlete", "enrollment", "mtq_session")
-    readonly_fields = ("created_at", "updated_at", "mtq_total_score", "program_type", "end_date")
-    inlines = [ProgramSessionInline]
+    autocomplete_fields = ("athlete", "enrollment")
+    readonly_fields = ("created_at", "updated_at")
+    inlines = [ProgramCycleInline]
+    actions = ["start_first_cycle"]
     fieldsets = (
-        ("Context", {"fields": (
-            "athlete", "enrollment", "template", "program_type",
-            "status", "is_active",
-        )}),
+        ("Context", {"fields": ("athlete", "enrollment", "template", "status", "is_active")}),
         ("Schedule", {"fields": ("start_date", "end_date")}),
-        ("MTQ Result", {"fields": ("mtq_session", "mtq_total_score")}),
         ("Notes", {"fields": ("notes",)}),
         ("Metadata", {"fields": ("metadata",), "classes": ("collapse",)}),
         ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
 
-    def session_progress(self, obj):
-        total = obj.sessions.count()
-        done = obj.sessions.filter(status="completed").count()
-        if not total:
-            return "—"
-        return f"{done}/{total}"
-    session_progress.short_description = "Sessions"
+    @admin.display(description="Current stage")
+    def current_stage(self, obj):
+        cycle = obj.current_cycle
+        return f"Cycle {cycle.cycle_number}: {cycle.get_stage_display()}" if cycle else "—"
 
-    def save_model(self, request, obj, form, change):
-        # Auto-set program_type from template
-        if obj.template_id:
-            obj.program_type = obj.template.program_type
-        super().save_model(request, obj, form, change)
-
-    def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
-
-        obj = form.instance
-        created = obj.generate_sessions()
-        if created:
-            self.message_user(
-                request,
-                f"{created} session(s) auto-generated from the program template.",
-            )
+    @admin.action(description="Start cycle 1 (assess)")
+    def start_first_cycle(self, request, queryset):
+        for program in queryset:
+            cycle_rules.start_first_cycle(program)
+        self.message_user(request, f"Cycle 1 is in place for {queryset.count()} program(s).")
 
 
-# ── Program Session (standalone) ──────────────────────────────────────────────
+# ── Program Cycle ─────────────────────────────────────────────────────────────
+
+class ProgramSessionInline(admin.TabularInline):
+    model = ProgramSession
+    extra = 0
+    fields = ("session_number", "phase", "scheduled_date", "status", "coach_notes")
+    show_change_link = True
+
+
+class AthleteGoalInline(admin.StackedInline):
+    model = AthleteGoal
+    extra = 0
+    fk_name = "cycle"
+    autocomplete_fields = ("measurable_metric",)
+    readonly_fields = ("carried_from", "reviewed_at")
+    fields = (
+        ("athlete", "pillar", "term", "status"), "specific", "measurable_metric",
+        ("baseline_value", "target_value", "target_date"), "achievable_notes", "relevant_notes",
+        ("carried_from", "reviewed_at"),
+    )
+
+
+@admin.register(ProgramCycle)
+class ProgramCycleAdmin(admin.ModelAdmin):
+    list_display = ("program", "cycle_number", "stage", "start_date", "end_date", "is_active")
+    list_filter = ("stage", "is_active")
+    search_fields = ("program__athlete__full_name",)
+    autocomplete_fields = ("program",)
+    filter_horizontal = ("focus_pillars",)
+    readonly_fields = ("stage", "baseline_checklist_view", "created_at", "updated_at")
+    inlines = [ProgramSessionInline, AthleteGoalInline]
+    actions = ["advance_stage", "complete_cycle"]
+    fieldsets = (
+        ("Cycle", {"fields": ("program", "cycle_number", "stage", "start_date", "end_date", "is_active")}),
+        ("Plan", {"fields": ("focus_pillars", "plan_notes")}),
+        ("Baseline", {"fields": ("baseline_source", "baseline_checklist_view")}),
+        ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+    )
+
+    @admin.display(description="Baseline checklist")
+    def baseline_checklist_view(self, obj):
+        if not obj.pk:
+            return "Save the cycle first."
+        checklist = cycle_rules.baseline_checklist(obj)
+        rows = format_html_join(
+            "", "<li><b>{}</b>: {} done, {} missing{}</li>",
+            ((p["name"], len(p["done"]), len(p["missing"]),
+              ": " + ", ".join(i["name"] for i in p["missing"]) if p["missing"] else "")
+             for p in checklist["pillars"]),
+        )
+        return format_html("<p><b>{}</b></p><ul>{}</ul>",
+                           "Complete" if checklist["complete"] else "Not complete", rows)
+
+    @admin.action(description="Move to the next stage (checks the stage rules)")
+    def advance_stage(self, request, queryset):
+        for cycle in queryset:
+            try:
+                cycle_rules.advance_stage(cycle)
+                self.message_user(request, f"{cycle}: moved to {cycle.get_stage_display()}.", messages.SUCCESS)
+            except cycle_rules.StageError as exc:
+                self.message_user(request, f"{cycle}: not moved. " + " ".join(exc.messages), messages.ERROR)
+
+    @admin.action(description="Complete cycle (needs the re-assessment) and open the next one")
+    def complete_cycle(self, request, queryset):
+        for cycle in queryset:
+            try:
+                nxt = cycle_rules.complete_cycle(cycle)
+                self.message_user(request, f"{cycle}: completed. Cycle {nxt.cycle_number} is at goal setting.",
+                                  messages.SUCCESS)
+            except cycle_rules.StageError as exc:
+                self.message_user(request, f"{cycle}: not completed. " + " ".join(exc.messages), messages.ERROR)
+
+
+# ── Program Session ───────────────────────────────────────────────────────────
+
+class LinkedAssessmentInline(admin.TabularInline):
+    from assessments.models import AssessmentSession as _AS
+
+    model = _AS
+    fk_name = "program_session"
+    extra = 0
+    can_delete = False
+    fields = ("protocol", "status", "assessed_on")
+    readonly_fields = ("protocol", "status", "assessed_on")
+    show_change_link = True
+    verbose_name_plural = "Assessments done in this visit"
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(ProgramSession)
 class ProgramSessionAdmin(admin.ModelAdmin):
-    list_display = (
-        "program", "session_number", "scheduled_date", "status",
-        "assessment_session", "is_active",
-    )
-    list_filter = ("status", "is_active", "scheduled_date")
-    search_fields = ("program__athlete__full_name",)
-    autocomplete_fields = ("program", "assessment_session")
+    list_display = ("cycle", "session_number", "phase", "scheduled_date", "status", "is_active")
+    list_filter = ("phase", "status", "is_active", "scheduled_date")
+    search_fields = ("cycle__program__athlete__full_name",)
+    autocomplete_fields = ("cycle",)
+    filter_horizontal = ("planned_protocols",)
     readonly_fields = ("created_at", "updated_at")
+    inlines = [LinkedAssessmentInline]
     fieldsets = (
-        ("Core", {"fields": ("program", "session_number", "scheduled_date", "status", "is_active")}),
-        ("Assessment", {"fields": ("assessment_session",)}),
+        ("Core", {"fields": ("cycle", "session_number", "phase", "scheduled_date", "status", "is_active")}),
+        ("Plan", {"fields": ("planned_protocols",)}),
         ("Notes", {"fields": ("coach_notes",)}),
         ("Metadata", {"fields": ("metadata",), "classes": ("collapse",)}),
         ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
+
+
+# ── Athlete Goal ──────────────────────────────────────────────────────────────
+
+@admin.register(AthleteGoal)
+class AthleteGoalAdmin(admin.ModelAdmin):
+    list_display = ("athlete", "cycle", "pillar", "term", "status", "target_date", "carried_from", "is_active")
+    list_filter = ("status", "term", "pillar", "is_active")
+    search_fields = ("athlete__full_name", "specific")
+    autocomplete_fields = ("athlete", "cycle", "measurable_metric")
+    readonly_fields = ("carried_from", "reviewed_at", "created_at", "updated_at")
+    fieldsets = (
+        ("Goal", {"fields": ("athlete", "cycle", "pillar", "term", "status", "is_active")}),
+        ("SMART", {"fields": ("specific", "measurable_metric", "baseline_value", "target_value",
+                              "achievable_notes", "relevant_notes", "target_date")}),
+        ("History", {"fields": ("carried_from", "created_by", "reviewed_at")}),
+        ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+    )
+
+    def save_model(self, request, obj, form, change):
+        if not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
