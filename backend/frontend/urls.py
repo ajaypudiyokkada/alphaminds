@@ -20,6 +20,7 @@ urlpatterns = [
     path("staff/mtq/<int:assessment_id>/reports/", views.mtq_add_reports_view, name="mtq_assessment_add_reports"),
     path("staff/mtq/<int:assessment_id>/summary/", views.mtq_create_summary_view, name="mtq_assessment_summary"),
     path("mentor/home/", views.mentor_home_view, name="mentor_home"),
+    path("staff/summaries/<int:summary_id>/", views.summary_edit_view, name="summary_edit"),
     path("staff/assessments/create/", views.assessment_session_create_view, name="assessment_create"),
     path("staff/assessments/<int:session_id>/capture/", views.assessment_capture_view, name="assessment_capture"),
     path("staff/assessments/<int:session_id>/publish/", views.assessment_publish_view, name="assessment_publish"),

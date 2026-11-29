@@ -1323,7 +1323,7 @@ def mtq_create_summary_view(request, assessment_id):
     summary.mtq_assessment = a
     mtq_summary.generate(summary)
     messages.success(request, "Draft generated from the scores. Edit it, then approve.")
-    return redirect("admin:programs_athletesummary_change", summary.pk)
+    return redirect("frontend:summary_edit", summary_id=summary.pk)
 
 
 @login_required
@@ -1339,3 +1339,114 @@ def mentor_home_view(request):
         assessments = list(m.athlete.mtq_assessments.filter(is_active=True).prefetch_related("reports", "summaries"))
         rows.append({"athlete": m.athlete, "assessments": assessments})
     return render(request, "frontend/mentor_home.html", {"rows": rows})
+
+
+# ── The summary editor (staff portal; the Django admin page is only a fallback) ───────────────────────────────
+
+def _summary_sections(form):
+    g = lambda *names: [form[n] for n in names]
+    from programs.services.summary_workflow import N_FOCUS, N_ITEMS, N_STRENGTHS
+
+    focus_rows = []
+    for i in range(1, N_FOCUS + 1):
+        focus_rows += [g(f"d{i}_factor", f"d{i}_title"), g(f"d{i}_bullets")]
+
+    return [
+        ("Overall", [g("overall_line"), g("meaning_2", "meaning_3")]),
+        ("Wheel words (between the four groups)", [g("word_top", "word_right"), g("word_bottom", "word_left")]),
+        ("Strengths (up to 5)", [g(f"s{i}_factor", f"s{i}_title", f"s{i}_line") for i in range(1, N_STRENGTHS + 1)]),
+        ("Areas to focus (up to 3)", focus_rows),
+        ("Top 3 inhibitors", [g(f"h{i}_title", f"h{i}_line") for i in range(1, N_ITEMS + 1)]),
+        ("Key triggers", [g(f"t{i}_title", f"t{i}_line") for i in range(1, N_ITEMS + 1)]),
+        ("Neurological cycle (items per box)", [g("c_thoughts", "c_emotions"), g("c_body", "c_behaviour")]),
+        ("Coach notes", [g("coach_notes")]),
+    ]
+
+
+@login_required
+def summary_edit_view(request, summary_id):
+    """Generate, import, edit, wheel words, warnings and approve, in the staff portal. Staff of the athlete's centre and
+    superusers edit; an assigned mentor sees the same page read-only."""
+    from programs.forms import SummaryEditForm
+    from programs.models import AthleteSummary
+    from programs.services import mtq_summary, summary_import, summary_workflow
+    from programs.views import can_access_athlete
+
+    summary = get_object_or_404(AthleteSummary.objects.select_related("cycle__program__athlete", "mtq_assessment"),
+                                pk=summary_id, is_active=True)
+    athlete = summary.cycle.program.athlete
+    profile = getattr(request.user, "staff_profile", None)
+    is_staff_user = request.user.is_superuser or (profile is not None and profile.is_active)
+    if athlete.user_id == request.user.pk or not can_access_athlete(request.user, athlete.pk):
+        raise PermissionDenied
+    can_edit = is_staff_user
+    here = redirect("frontend:summary_edit", summary_id=summary.pk)
+
+    form = SummaryEditForm(summary=summary, read_only=not can_edit or summary.is_approved)
+    if request.method == "POST":
+        if not can_edit:
+            raise PermissionDenied("Mentors can view this summary but not change it.")
+        action = request.POST.get("action", "save")
+        try:
+            if action == "generate":
+                if summary.is_approved:
+                    messages.error(request, "Set the summary back to draft before generating it again.")
+                else:
+                    mtq_summary.generate(summary)
+                    messages.success(request, "Draft generated from the MTQPlus scores. Edit any line, then approve.")
+                return here
+            if action == "import":
+                f = request.FILES.get("import_file")
+                if not f:
+                    messages.error(request, "Choose a file to import.")
+                    return here
+                rep = summary_import.import_summary(summary, f)
+                if rep["kind"] == "image":
+                    messages.success(request, "Image saved as a reference beside the editor (no text is read from images).")
+                else:
+                    messages.success(request, f"Imported: {', '.join(rep['found'])}. Source: {rep['source']}."
+                                     + (" Text that matched no section, and details that do not fit on the summary, "
+                                        "are in the coach notes." if rep["coach_notes_added"] else ""))
+                return here
+            if action == "unapprove":
+                summary_workflow.unapprove(summary)
+                messages.success(request, "The summary is a draft again and hidden from the athlete.")
+                return here
+            if action in ("save", "approve"):
+                if summary.is_approved:
+                    messages.error(request, "Set the summary back to draft before editing it.")
+                    return here
+                form = SummaryEditForm(request.POST, summary=summary)
+                if not form.is_valid():
+                    messages.error(request, "Please fix the highlighted fields.")
+                else:
+                    summary_workflow.apply_fields(summary, form.cleaned_data)
+                    w = summary_import.consistency_warnings(summary)
+                    h = summary_import.warnings_hash(w)
+                    if w and request.POST.get("acknowledge") and request.POST.get("warnings_hash") == h:
+                        summary.warnings_ack_hash = h
+                    elif summary.warnings_ack_hash != h:
+                        summary.warnings_ack_hash = ""
+                        if request.POST.get("acknowledge") and w:
+                            messages.warning(request, "The warnings changed with this save. Review them and tick the box again.")
+                    summary.save()
+                    if action == "approve":
+                        summary_workflow.approve(summary, request.user)
+                        messages.success(request, "Approved. The athlete can now see this summary and its PDF.")
+                    else:
+                        messages.success(request, "Saved.")
+                    return here
+        except (summary_import.ImportError_, ValueError) as exc:
+            messages.error(request, " ".join(getattr(exc, "messages", [str(exc)])))
+            if action == "approve":
+                return here
+    warnings = summary_import.consistency_warnings(summary)
+    a_name, a_licence = mtq_summary.assessor_details(summary)
+    return render(request, "frontend/summary_edit.html", {
+        "s": summary, "athlete": athlete, "form": form, "sections": _summary_sections(form), "can_edit": can_edit,
+        "warnings": warnings, "warnings_hash": summary_import.warnings_hash(warnings),
+        "acknowledged": bool(warnings) and summary.warnings_ack_hash == summary_import.warnings_hash(warnings),
+        "unlinked": summary_import.unlinked_items(summary), "problems": summary_workflow.approval_problems(summary),
+        "assessor_name": a_name, "assessor_licence": a_licence,
+        "reference_is_image": (summary.reference_name or "").lower().endswith((".png", ".jpg", ".jpeg")),
+    })

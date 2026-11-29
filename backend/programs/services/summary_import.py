@@ -2,8 +2,13 @@
 
 Accepted: .docx, a text PDF, or an image (png / jpg, kept as a reference only: no OCR, no AI).
 Scores ALWAYS come from the AQR reports: nothing in an imported file can change them. Sections are found by their
-headings (see `import.sections` in the content library); text that matches no section goes to the summary's coach
-notes, nothing is dropped silently. `consistency_warnings` checks any draft (imported or edited) against the scores.
+headings (see `import.sections` in the content library); text that is not shown on the summary, or that matches no
+section, goes to the summary's coach notes: nothing is dropped silently. `consistency_warnings` checks any draft
+(imported or edited) against the scores.
+
+Tuned on the SME's real summaries: headings and item titles are both bold, so a bold line is only a *section heading*
+when it names a section (outside any brackets: "Emotional Regulation (Baseline Strength)" is a title, "Competitive
+Strengths" is a heading), is ALL CAPS, starts with an emoji and has no number, or is clearly larger than the body text.
 """
 from __future__ import annotations
 
@@ -17,6 +22,7 @@ from . import mtq_summary as ms
 
 DOCX_MAGIC = b"PK"
 IMAGE_EXT = (".png", ".jpg", ".jpeg")
+H, T, B = "h", "t", "b"  # a line is a section heading, an item title (bold), or body text
 
 
 class ImportError_(ValueError):
@@ -25,10 +31,74 @@ class ImportError_(ValueError):
         super().__init__(" ".join(self.messages))
 
 
-# ── 1. Read the file into (heading, [paragraphs]) blocks ─────────────────────
+# ── 0. Text clean-up ─────────────────────────────────────────────────────────
 
-def _is_heading_text(t):
-    return 0 < len(t) <= 80 and not t.rstrip().endswith((".", ",", ";")) and len(t.split()) <= 10
+_CITATION = re.compile(r"\s*\[[^\]]*\|\s*(?:PDF|DOCX?)\s*\]\s*,?")
+_LEAD = re.compile(r"^[^\w“\"'(]+", re.UNICODE)       # emoji, bullets, arrows, dashes before the first letter
+_NUM = re.compile(r"^\W*\d+[.)\s]+")                    # "1.", "2)", "✅ 1."
+
+
+_FOUR_BYTE = re.compile("[𐀀-􏿿]")  # emoji: the database column may not store them (utf8mb3)
+
+
+def clean(text):
+    t = _FOUR_BYTE.sub("", _CITATION.sub("", text or "")).replace(chr(0x200B), "")
+    return re.sub(r"[ 	]+", " ", t).strip()
+
+
+def strip_lead(text):
+    return _LEAD.sub("", clean(text)).strip()
+
+
+def starts_with_symbol(text):
+    t = clean(text)
+    return bool(t) and not (t[0].isalnum() or t[0] in "“\"'(")
+
+
+def is_numbered(text):
+    t = clean(text)
+    return bool(_NUM.match(t)) or bool(re.match(r"^\W*\d\W", t))
+
+
+def _is_short(t):
+    return 0 < len(t) <= 90 and not t.rstrip().endswith((".", ",", ";")) and len(t.split()) <= 12
+
+
+# ── 1. Read the file into [(text, kind)] ─────────────────────────────────────
+
+def section_of(heading, lib):
+    h = strip_lead(heading).lower().replace("’", "'")
+    h = re.sub(r"\([^)]*\)", " ", h)  # words inside brackets never name a section
+    for key, phrases in lib["import"]["sections"].items():
+        for p in phrases:
+            p = p.lower().replace("’", "'")
+            if p.startswith("="):
+                if re.sub(r"[^a-z' ]", "", h).strip() == p[1:]:
+                    return key
+            elif re.search(r"(?<![a-z])" + re.escape(p) + r"(?![a-z])", h):
+                return key
+    return None
+
+
+def _kind(text, bold, big, style_heading, lib):
+    """h = section heading, t = bold item title, b = body."""
+    t = clean(text)
+    subs = tuple(s.lower() for s in lib["import"].get("sub_labels", []))
+    if strip_lead(t).lower().startswith(subs):  # "On the field:", "Performance impact:" are labels inside an item
+        return B
+    if style_heading:
+        return H
+    if not _is_short(t):
+        return B
+    if big:
+        return H
+    if bold or (t.isupper() and len(t) > 3):
+        if is_numbered(t):
+            return T
+        if section_of(t, lib) is not None or (t.isupper() and len(t) > 3) or starts_with_symbol(t):
+            return H
+        return T
+    return B
 
 
 def read_docx(data, lib):
@@ -37,35 +107,32 @@ def read_docx(data, lib):
     from docx.text.paragraph import Paragraph
 
     doc = Document(io.BytesIO(data))
-    lines = []  # (text, is_heading)
+    lines = []
     for child in doc.element.body.iterchildren():
         tag = child.tag.rsplit("}", 1)[-1]
         if tag == "p":
             p = Paragraph(child, doc)
-            t = p.text.strip()
+            t = clean(p.text)
             if not t:
                 continue
             style = (p.style.name or "").lower() if p.style is not None else ""
             runs = [r for r in p.runs if r.text.strip()]
             bold = bool(runs) and all(r.bold or (r.style is not None and r.style.font.bold) for r in runs)
-            # Bold short lines are item titles ("Open to Challenge") unless they are a known section heading, so only
-            # a Heading style or a recognised section phrase makes a heading.
-            known = _is_heading_text(t) and (bold or t.isupper()) and section_of(t, lib) is not None
-            heading = style.startswith(("heading", "title")) or known
-            if style.startswith("list") and not heading:
+            kind = _kind(t, bold, False, style.startswith(("heading", "title")), lib)
+            if kind == B and style.startswith("list"):
                 t = "• " + t
-            lines.append((t, heading))
+            lines.append((t, kind))
         elif tag == "tbl":
             for row in Table(child, doc).rows:
                 cells = []
                 for c in row.cells:
-                    c = c.text.strip()
+                    c = clean(c.text)
                     if c and c not in cells:
                         cells.append(c)
                 if len(cells) == 2 and len(cells[0].split()) <= 8:
-                    lines.append((f"{cells[0]}: {cells[1]}", False))
+                    lines.append((f"{cells[0]}: {cells[1]}", B))
                 elif cells:
-                    lines.append((" ".join(cells), False))
+                    lines.append((" ".join(cells), B))
     return lines
 
 
@@ -73,29 +140,29 @@ def read_pdf(data, lib):
     import pdfplumber
     from statistics import median
 
-    out, sizes = [], []
+    raw = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for page in pdf.pages:
             for ln in page.extract_text_lines(return_chars=True) or []:
-                t = (ln["text"] or "").strip()
+                t = clean(ln["text"])
                 if not t:
                     continue
                 chars = [c for c in ln["chars"] if c["text"].strip()]
                 size = sum(c["size"] for c in chars) / max(len(chars), 1)
                 bold = sum("bold" in c["fontname"].lower() for c in chars) / max(len(chars), 1)
-                out.append((t, size, bold))
-                sizes.append(size)
-    if not out or sum(len(t) for t, _, _ in out) < 40:
+                raw.append((t, size, bold))
+    if not raw or sum(len(t) for t, _, _ in raw) < 40:
         raise ImportError_("This PDF has no readable text (it may be a scan). Upload it as an image instead, or as a Word file.")
-    base = median(sizes)
-    def heading(t, size, bold):
-        if not _is_heading_text(t):
-            return False
-        if size > base * 1.15 and (bold > .6 or t.isupper()):
-            return True
-        return (bold > .6 or t.isupper()) and section_of(t, lib) is not None
-
-    return [(t, heading(t, size, bold)) for t, size, bold in out]
+    base = median(s for _, s, _ in raw)
+    out = []  # (text, kind), wrapped lines joined into paragraphs
+    for t, size, bold in raw:
+        kind = _kind(t, bold > .6, size > base * 1.12, False, lib)
+        is_bullet = bool(re.match(r"^\s*(?:[•·▪●○◦\-–—*]|o)\s", t))
+        if out and kind == B and out[-1][1] == B and not is_bullet and not re.search(r"[.!?:;]$", out[-1][0]):
+            out[-1] = (out[-1][0] + " " + t, B)  # a wrapped line continues the previous paragraph
+        else:
+            out.append((t, kind))
+    return out
 
 
 def read_lines(upload_name, data, lib):
@@ -110,76 +177,85 @@ def read_lines(upload_name, data, lib):
     raise ImportError_("Upload a .docx, a text PDF, or an image (.png or .jpg).")
 
 
-# ── 2. Sections ──────────────────────────────────────────────────────────────
-
-def section_of(heading, lib):
-    h = heading.lower().replace("’", "'")
-    for key, phrases in lib["import"]["sections"].items():
-        if any(re.search(r"(?<![a-z])" + re.escape(p.lower().replace("’", "'")) + r"(?![a-z])", h) for p in phrases):
-            return key
-    return None
-
+# ── 2. Sections and items ────────────────────────────────────────────────────
 
 def split_sections(lines, lib):
-    """[(section_key | None, heading, [paragraphs])]. Text before the first heading has heading ''."""
-    blocks, cur = [], ("", None, [])
-    for text, is_heading in lines:
-        if is_heading:
+    """[(section_key | None, heading, [(text, kind)])]. Text before the first heading has heading ''."""
+    blocks, cur = [], ["", None, []]
+    for text, kind in lines:
+        if kind == H:
             if cur[2] or cur[1] is not None:
                 blocks.append(cur)
-            cur = (text, section_of(text, lib), [])
+            cur = [text, section_of(text, lib), []]
         else:
-            cur[2].append(text)
+            cur[2].append((text, kind))
     if cur[2] or cur[1] is not None:
         blocks.append(cur)
-    return [(sec, head, paras) for head, sec, paras in blocks]
+    return [(sec, strip_lead(head), paras) for head, sec, paras in blocks]
 
 
-_BULLET = re.compile(r"^\s*(?:[•·▪●○◦\-–—*]|\d{1,2}[.)])\s*")
+_BULLET = re.compile(r"^\s*(?:[•·▪●○◦\-–—*]|\d{1,2}[.)]|o(?=\s))\s*")
 
 
 def items_of(paras, lib):
-    """Paragraphs -> items {title, line, bullets}. 'Title: text' and 'Title - text' split; a short line with no full stop
-    followed by prose is a title; lines starting with a sub-label ('On the field: ...') continue the previous item."""
+    """[(text, kind)] -> items {title, body[], extra[]}.
+    With bold titles, each title starts an item; plain lines are its body; 'On the field:' / 'Performance impact:' /
+    'Athlete lens:' lines are its extras. Without bold titles: 'Title: text' splits, otherwise each line is an item."""
     subs = tuple(s.lower() for s in lib["import"].get("sub_labels", []))
-    items, i = [], 0
-    paras = [p.strip() for p in paras if p.strip()]
-    while i < len(paras):
-        raw = paras[i]
-        bullet = bool(_BULLET.match(raw))
-        t = _BULLET.sub("", raw).strip()
-        low = t.lower()
-        if items and low.startswith(subs):
-            items[-1]["line"] = (items[-1]["line"] + " " + t).strip()
-            i += 1
+
+    def is_sub(t):
+        return strip_lead(t).lower().startswith(subs)
+
+    items = []
+    if any(k == T for _, k in paras):
+        for text, kind in paras:
+            if kind == T:
+                items.append({"title": strip_lead(_NUM.sub("", clean(text))), "body": [], "extra": []})
+                continue
+            t = _BULLET.sub("", clean(text)).strip()
+            if not t:
+                continue
+            if not items:
+                items.append({"title": "", "body": [t], "extra": []})
+            elif is_sub(t):
+                items[-1]["extra"].append(strip_lead(t))
+            else:
+                items[-1]["body"].append(t)
+        return items
+    for text, _ in paras:
+        t = _BULLET.sub("", clean(text)).strip()
+        if not t:
+            continue
+        if items and is_sub(t):
+            items[-1]["extra"].append(strip_lead(t))
             continue
         m = re.match(r"^(.{2,70}?)\s*(?::|\s[–—-]\s)\s*(.+)$", t)
         if m and len(m.group(1).split()) <= 8:
-            items.append({"title": m.group(1).strip(), "line": m.group(2).strip(), "bullets": [], "bullet": bullet})
-        elif len(t.split()) <= 7 and not t.endswith((".", "!", "?")) and not bullet and i + 1 < len(paras):
-            items.append({"title": t, "line": "", "bullets": [], "bullet": False})
-        elif items and not items[-1]["line"] and not items[-1]["bullets"] and not items[-1]["bullet"] and not bullet:
-            items[-1]["line"] = t
-        elif items and bullet and not items[-1]["bullet"]:
-            items[-1]["bullets"].append(t)
+            items.append({"title": m.group(1).strip(), "body": [m.group(2).strip()], "extra": []})
         else:
-            items.append({"title": "", "line": t, "bullets": [], "bullet": bullet})
-        i += 1
+            items.append({"title": "", "body": [t], "extra": []})
     return items
 
 
 def map_factor(item, lib):
     """The factor an item is about: keyword hits, the title counting three times. None if nothing matches."""
-    title, body = item["title"].lower(), (item["line"] + " " + " ".join(item["bullets"])).lower()
+    title = item["title"].lower()
+    body = " ".join(item["body"] + item["extra"]).lower()
     best, best_score = None, 0
     for f in ms.FACTORS:
         score = 0
-        for kw in lib["import"]["factor_keywords"].get(f, []):
-            kw = kw.lower()
-            score += 3 * title.count(kw) + body.count(kw)
+        label = lib["factors"][f]["label"].lower()  # naming the factor itself is the strongest signal
+        for kw in lib["import"]["factor_keywords"].get(f, []) + [label]:
+            kw = kw.lower()  # a longer keyword is more specific ("interpersonal" beats a bare "confidence")
+            score += (3 * title.count(kw) + body.count(kw)) * len(kw)
         if score > best_score:
             best, best_score = f, score
     return best
+
+
+def _as_title(text):
+    t = clean(text).rstrip(".")
+    return t if len(t) <= 70 else t[:67].rsplit(" ", 1)[0] + "…"
 
 
 def shorten(text, n):
@@ -203,11 +279,16 @@ def import_summary(summary, upload):
     if len(data) > 15 * 1024 * 1024:
         raise ImportError_("The file is larger than 15 MB.")
     low = name.lower()
-    report = {"file": name, "kind": None, "found": [], "unmapped": [], "coach_notes_added": False}
+    report = {"file": name, "kind": None, "found": [], "unmapped": [], "coach_notes_added": False, "notes": []}
 
     def keep_reference():
         summary.reference_file.save(name, ContentFile(data), save=False)
         summary.reference_name = name
+
+    def note(heading, text):
+        _note(summary, heading, text)
+        report["coach_notes_added"] = True
+        report["notes"].append(heading)
 
     if low.endswith(IMAGE_EXT):
         keep_reference()
@@ -225,63 +306,75 @@ def import_summary(summary, upload):
         ms.generate(summary)  # the base draft and the scores come from the AQR reports, never from the imported file
     scores, c = summary.scores, summary.content
     F = lib["factors"]
-    found = {}
+
+    found = {}  # the first block of each section is used; later blocks of the same kind go to the coach notes
     for sec, head, paras in sections:
+        text = "\n".join(clean(t) for t, _ in paras)
         if sec is None:
-            if paras:
-                _note(summary, head or "text before the first heading", "\n".join(paras))
-                report["coach_notes_added"] = True
-            continue
-        found.setdefault(sec, []).append((head, paras))
+            if text.strip():
+                note(head or "text before the first heading", text)
+        elif sec in found:
+            if text.strip():
+                note(f"a second '{head}' section (the first one was used)", text)
+        else:
+            found[sec] = (head, paras)
 
-    # overall line
     if "overall" in found:
-        text = " ".join(" ".join(p) for _, p in found["overall"])
+        text = " ".join(clean(t) for t, _ in found["overall"][1])
         keep, rest = shorten(text, lib["import"].get("max_overall_sentences", 3))
-        c["overall_line"] = keep
-        c["meaning"] = [keep] + [m for m in c.get("meaning", [])[1:]]
+        if keep:
+            c["overall_line"] = keep
+            c["meaning"] = [keep] + list(c.get("meaning", [])[1:])
+            report["found"].append("overall")
         if rest:
-            _note(summary, "profile / overview (rest of the text)", rest)
-            report["coach_notes_added"] = True
-        report["found"].append("overall")
+            note("profile / overview (rest of the text)", rest)
 
-    # strengths
+    # strengths: title + first line on the card; everything else goes to the coach notes
     if "strengths" in found:
-        items = [i for _, p in found["strengths"] for i in items_of(p, lib)]
         cards = []
-        for i in items[:5]:
+        for i in items_of(found["strengths"][1], lib):
             f = map_factor(i, lib)
-            cards.append({"factor": f, "title": i["title"] or (F[f]["strength"]["title"] if f else "Strength"),
-                          "line": i["line"] or " ".join(i["bullets"])})
-        for i in items[5:]:
-            _note(summary, "strengths (more than 5)", f"{i['title']}: {i['line']}".strip(": "))
-            report["coach_notes_added"] = True
+            if not i["title"] and i["body"]:  # bullet-only list: the bullet is the title
+                i = dict(i, title=_as_title(i["body"][0]), body=[])
+            title = i["title"] or (F[f]["strength"]["title"] if f else "Strength")
+            line = i["body"][0] if i["body"] else ""
+            rest = i["body"][1:] + i["extra"]
+            if len(cards) < 5:
+                cards.append({"factor": f, "title": title, "line": line})
+                if rest:
+                    note(f"strength '{title}' (details not on the summary)", "\n".join(rest))
+            else:
+                note(f"strengths beyond the fifth: '{title}'", "\n".join(i["body"] + i["extra"]))
         if cards:
             c["strengths"] = cards
             report["found"].append("strengths")
 
-    # focus actions, then development areas
-    actions = [i for _, p in found.get("focus_actions", []) for i in items_of(p, lib)]
+    # training focus actions, attached to the development area about the same factor
+    actions = items_of(found["focus_actions"][1], lib) if "focus_actions" in found else []
     action_by_factor, loose = {}, []
     for a in actions:
         f = map_factor(a, lib)
-        text = (a["title"] + (": " if a["title"] and a["line"] else "") + a["line"]).strip() or " ".join(a["bullets"])
-        (action_by_factor.setdefault(f, []) if f else loose).append(text)
+        bullets = [_BULLET.sub("", b).strip() for b in a["body"]] or [a["title"]]
+        (action_by_factor.setdefault(f, []) if f else loose).extend(b for b in bullets if b)
+
     if "development" in found:
-        items = [i for _, p in found["development"] for i in items_of(p, lib)]
         focus = []
-        for i in items[:3]:
+        for i in items_of(found["development"][1], lib):
             f = map_factor(i, lib)
-            bullets = list(i["bullets"]) + action_by_factor.pop(f, []) if f else list(i["bullets"])
-            if not bullets and i["line"]:
-                bullets = [i["line"]]
-            if not bullets and f:
-                bullets = list(F[f]["development"]["focus_actions"])
-            focus.append({"factor": f, "title": i["title"] or (F[f]["development"]["title"] if f else "Development area"),
-                          "sub": (f"{F[f]['label']} · {scores[f]}/10" if f else "Imported"), "bullets": bullets})
-        for i in items[3:]:
-            _note(summary, "development areas (more than 3)", f"{i['title']}: {i['line']}".strip(": "))
-            report["coach_notes_added"] = True
+            if not i["title"] and i["body"]:
+                i = dict(i, title=_as_title(i["body"][0]), body=[])
+            title = i["title"] or (F[f]["development"]["title"] if f else "Development area")
+            if len(focus) < 3:
+                bullets = list(action_by_factor.pop(f, [])) if f else []
+                if not bullets and f:
+                    bullets = list(F[f]["development"]["focus_actions"])  # the library supplies actions when none were imported
+                focus.append({"factor": f, "title": title,
+                              "sub": (f"{F[f]['label']} · {scores[f]}/10" if f else "Imported"), "bullets": bullets[:4]})
+                rest = i["body"] + i["extra"]
+                if rest:
+                    note(f"development area '{title}' (pattern and impact, not on the summary)", "\n".join(rest))
+            else:
+                note(f"development areas beyond the third: '{title}'", "\n".join(i["body"] + i["extra"]))
         if focus:
             c["focus"] = focus
             report["found"].append("development")
@@ -296,23 +389,18 @@ def import_summary(summary, upload):
                             if item not in cyc[k] and len(cyc[k]) < 2:
                                 cyc[k].append(item)
                 c["cycle"] = cyc
-    # actions that did not attach to a factor card
-    leftover = loose + [t for ts in action_by_factor.values() for t in ts]
     if actions:
         report["found"].append("focus_actions")
+    leftover = loose + [t for ts in action_by_factor.values() for t in ts]
     if leftover:
-        _note(summary, "training focus actions that matched no development area", "\n".join(f"- {t}" for t in leftover))
+        note("training focus actions that matched no development area on the summary", "\n".join(f"- {t}" for t in leftover))
         report["unmapped"] += leftover
-        report["coach_notes_added"] = True
 
-    # coach's insight
     if "coach_note" in found:
-        _note(summary, "coach's insight", "\n".join("\n".join(p) for _, p in found["coach_note"]))
+        note("coach's insight", "\n".join(clean(t) for t, _ in found["coach_note"][1]))
         report["found"].append("coach_note")
-        report["coach_notes_added"] = True
 
-    got_main = {"overall", "strengths", "development"} & set(report["found"])
-    if not got_main and "focus_actions" not in report["found"] and "coach_note" not in report["found"]:
+    if not (set(report["found"]) - {"coach_note"}):
         raise ImportError_("The headings were recognised but no content could be read under them. Nothing was imported.")
     all_main = {"overall", "strengths", "development"} <= set(report["found"])
     summary.source = "imported" if all_main else "mixed"

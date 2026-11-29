@@ -266,15 +266,15 @@ import:
                   "areas for focus", "development areas", "development area", "growth areas", "growth area",
                   "areas for development", "areas of development"]
     strengths: ["strengths", "strength"]
-    overall: ["profile", "overview", "summary"]
-  sub_labels: ["on the field", "performance impact", "impact", "in practice"]   # a line starting with these continues the previous item
+    overall: ["profile", "overview", "=summary"]   # "=" = the whole heading must equal it (a document title often ends with "Summary")
+  sub_labels: ["on the field", "performance impact", "impact", "in practice", "athlete lens"]   # a line starting with these continues the previous item
   max_overall_sentences: 3
   factor_keywords:
     emotional_control: ["emotional control", "emotion", "calm", "composed", "composure", "anxiety", "anxious", "nerves", "stress", "pressure", "frustrat", "worry"]
-    life_control: ["life control", "in control", "control over", "ownership", "influence outcomes", "controllable", "overwhelm"]
+    life_control: ["life control", "in control", "control over", "situational control", "sense of control", "personal control", "controllable", "uncontrollable", "energy management", "energy on", "influence outcomes", "overwhelm"]
     goal_orientation: ["goal", "milestone", "smart goals", "sets clear", "direction"]
     achievement_orientation: ["achievement", "hard-working", "hard working", "persist", "follow-through", "follow through", "effort", "commit", "dependable", "determination"]
     risk_orientation: ["risk", "challenge", "new things", "opportunit", "uncertain", "adventur", "bold", "comfort zone"]
     learning_orientation: ["learning", "learn", "setback", "feedback", "growth mindset", "curious", "mistakes"]
-    confidence_in_abilities: ["confidence in abilit", "self-belief", "self belief", "self-doubt", "self doubt", "believes in", "self-confidence", "self confidence", "belief in"]
+    confidence_in_abilities: ["confidence in abilit", "confidence", "self-belief", "self belief", "self-doubt", "self doubt", "self-critical", "underestimate", "own ability", "believes in", "self-confidence", "self confidence", "belief in"]
     interpersonal_confidence: ["interpersonal", "team", "assertive", "speak up", "others", "social", "engage", "group", "criticism", "communicat"]

@@ -98,7 +98,7 @@ def summary_view(request, summary_id):
     elif is_assigned_mentor(request.user, athlete.pk) and not request.user.is_superuser and not hasattr(request.user, "staff_profile"):
         back = (reverse("frontend:mentor_home"), "My mentees")
     else:
-        back = (reverse("admin:programs_athletesummary_change", args=[summary.pk]), "Back to the summary editor")
+        back = (reverse("frontend:summary_edit", args=[summary.pk]), "Back to the summary editor")
     toolbar = {"back_url": back[0], "back_label": back[1], "pdf_url": reverse("summary_pdf", args=[summary.pk])}
     response = HttpResponse(mtq_summary.render_html(summary, toolbar=toolbar))
     response["Cache-Control"] = "private, no-store"

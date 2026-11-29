@@ -203,9 +203,27 @@ and are what the PDF uses, so "Download PDF" always gives the A4 page. The toolb
   content library under `import:`). Text that matches no section goes to the summary's coach notes, nothing is dropped. An
   image is kept as a reference beside the editor (no OCR). Scores always come from the AQR reports. `AthleteSummary.source`
   is generated, imported or mixed.
+* **The summary editor is in the staff portal** (`/staff/summaries/<id>/`): generate the draft from the scores, import an
+  existing summary, edit every line (overall line, strengths, areas to focus, inhibitors, triggers, cycle, the four wheel words,
+  coach notes), see the consistency warnings, acknowledge them, save, approve, or set an approved summary back to draft. Staff of
+  the athlete's centre and superusers edit; an assigned mentor sees the same page read-only. The Django admin page for summaries
+  stays as a fallback only. Scores are never editable.
+* **Imports on real files:** headings and item titles are both bold in the SME's documents, so a bold line is a section heading
+  only if it names a section outside any brackets ("Emotional Regulation (Baseline Strength)" is a title; "Competitive Strengths"
+  is a heading), is ALL CAPS, starts with an emoji and has no number, or is larger than the body text. Per item, the title and
+  the first line go on the card; every other line (the pattern, "On the field", "Performance impact", "Athlete lens"), a second
+  copy of a section, and anything before the first heading go to the coach notes. Emoji are removed (the local MySQL columns
+  cannot store them).
 * **Consistency check** (imported and edited drafts): a strength about a factor scoring 4 or less, a development area about a
   factor scoring 6 or more, or a factor in both lists is flagged. Approval needs the warnings acknowledged (a tick that only
   holds for the warnings as they stand).
+
+## 7d. Private data
+
+Real athlete reports and the SME's summaries are never committed. `docs/assessment/`, `backend/backup/` (with the samples in
+`backend/backup/mtq_samples/`), `docs/NeuralGym/` and the large zips are in `.gitignore`, and a pre-commit check
+(`scripts/check_private_files.py`, run by `.githooks/pre-commit`) refuses any staged `*mtq-plus*report*.pdf` or file under a
+`backup/` folder. Enable it once per clone: `git config core.hooksPath .githooks`.
 
 ## 8. Decisions
 

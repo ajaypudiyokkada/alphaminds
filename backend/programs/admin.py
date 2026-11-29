@@ -423,8 +423,8 @@ class AthleteSummaryAdminForm(forms.ModelForm):
 
 @admin.register(AthleteSummary)
 class AthleteSummaryAdmin(admin.ModelAdmin):
-    """The Elite athlete summary. Generate the draft from the MTQPlus scores (or import an existing summary), edit any
-    line, preview, then approve. Athletes see it (and its PDF) only once it is approved."""
+    """FALLBACK editor. The summary is normally generated, imported, edited and approved in the staff portal
+    (/staff/summaries/<id>/); this page does the same for superusers when the portal is not available."""
 
     form = AthleteSummaryAdminForm
     list_display = ("cycle", "status", "source", "mtq_assessment", "approved_by", "approved_at", "preview_links")
@@ -494,20 +494,9 @@ class AthleteSummaryAdmin(admin.ModelAdmin):
         return format_html('<a href="{}">{}</a> (original imported file)', url, name)
 
     def _approval_problems(self, obj):
-        from .services import mtq_summary, summary_import
+        from .services import summary_workflow
 
-        problems = []
-        if not obj.content:
-            problems.append("generate the summary first")
-        name, licence = mtq_summary.assessor_details(obj)
-        if not name:
-            problems.append("set the MTQ assessment (its assessor is printed on the summary)")
-        elif not licence:
-            problems.append(f"{name} has no licence number recorded")
-        pending = summary_import.warnings_pending(obj) if obj.content else []
-        if pending:
-            problems.append(f"{len(pending)} consistency warning(s) must be acknowledged (tick the box on the summary page)")
-        return problems
+        return summary_workflow.approval_problems(obj)
 
     def save_model(self, request, obj, form, change):
         from .services import summary_import
