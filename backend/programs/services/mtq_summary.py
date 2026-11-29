@@ -256,8 +256,10 @@ def _esc(t):
 def wheel_svg(scores, words, colours):
     """The profile wheel as clean, editable SVG (paths + text). data-slot attributes mark the dynamic parts."""
     col = {f: colours[FACTOR_GROUP[f]] for f in FACTORS}
+    label = ("Mental toughness profile wheel. Overall " + str(scores["overall"]) + " out of 10. "
+             + ". ".join(f"{_SPLIT[f][0]} {_SPLIT[f][1]} {scores[f]}" for f in FACTORS) + ".")
     out = ['<svg class="wheel" viewBox="0 0 460 460" xmlns="http://www.w3.org/2000/svg" role="img" '
-           'aria-label="Mental toughness profile wheel" data-slot="wheel">',
+           f'aria-label="{_esc(label)}" data-slot="wheel">',
            f'<circle cx="{_CX}" cy="{_CY}" r="{(_R_RING_IN + _R_RING_OUT) / 2}" fill="none" stroke="#e5e7eb" '
            f'stroke-width="{_R_RING_OUT - _R_RING_IN}"/>', "<defs>"]
     groups = [("control", 315, True), ("commitment", 45, True), ("challenge", 135, False), ("confidence", 225, False)]
@@ -268,7 +270,7 @@ def wheel_svg(scores, words, colours):
         out.append(f'<path id="g-{g}" d="M{_n(x0)} {_n(y0)} A{r} {r} 0 0 {1 if top else 0} {_n(x1)} {_n(y1)}"/>')
     out.append("</defs>")
     for g, mid, top in groups:
-        out.append(f'<text font-size="13" font-weight="800" letter-spacing="2.2" fill="{colours[g]}" text-anchor="middle">'
+        out.append(f'<text class="w-group" font-size="13" font-weight="800" letter-spacing="2.2" fill="{colours[g]}" text-anchor="middle">'
                    f'<textPath href="#g-{g}" startOffset="50%" data-slot="wheel-group-{g}">{g.upper()}</textPath></text>')
     for i, f in enumerate(_WHEEL_ORDER):
         a0, a1 = i * 45, i * 45 + 45
@@ -281,17 +283,17 @@ def wheel_svg(scores, words, colours):
         mid = i * 45 + 22.5
         l1, l2 = _SPLIT[f]
         lx, ly = _pt(138, mid)
-        out.append(f'<text x="{_n(lx)}" y="{_n(ly)}" text-anchor="middle" font-size="14.5" font-weight="700" fill="#fff">'
+        out.append(f'<text class="w-name" x="{_n(lx)}" y="{_n(ly)}" text-anchor="middle" font-size="14.5" font-weight="700" fill="#fff">'
                    f'<tspan x="{_n(lx)}" dy="-2" data-slot="wheel-name-{f}">{l1}</tspan>'
                    f'<tspan x="{_n(lx)}" dy="16">{l2}</tspan></text>')
         sx, sy = _pt(78, mid)
         out.append(f'<circle cx="{_n(sx)}" cy="{_n(sy)}" r="17" fill="#fff"/>')
-        out.append(f'<text x="{_n(sx)}" y="{_n(sy + 1)}" text-anchor="middle" dominant-baseline="central" font-size="21" '
+        out.append(f'<text class="w-score" x="{_n(sx)}" y="{_n(sy + 1)}" text-anchor="middle" dominant-baseline="central" font-size="21" '
                    f'font-weight="800" fill="{col[f]}" data-slot="wheel-score-{f}">{scores[f]}</text>')
     out.append(f'<circle cx="{_CX}" cy="{_CY}" r="{_R_IN}" fill="#fff" stroke="#d1d5db" stroke-width="2"/>')
-    out.append(f'<text x="{_CX}" y="{_CY - 22}" text-anchor="middle" font-size="8.4" font-weight="800" letter-spacing=".4" fill="#4b5563">OVERALL</text>')
-    out.append(f'<text x="{_CX}" y="{_CY - 11}" text-anchor="middle" font-size="7.6" font-weight="800" letter-spacing=".2" fill="#4b5563">MENTAL TOUGHNESS</text>')
-    out.append(f'<text x="{_CX}" y="{_CY + 24}" text-anchor="middle" font-size="36" font-weight="800" fill="#111827">'
+    out.append(f'<text class="w-label" x="{_CX}" y="{_CY - 22}" text-anchor="middle" font-size="8.4" font-weight="800" letter-spacing=".4" fill="#4b5563">OVERALL</text>')
+    out.append(f'<text class="w-label" x="{_CX}" y="{_CY - 11}" text-anchor="middle" font-size="7.6" font-weight="800" letter-spacing=".2" fill="#4b5563">MENTAL TOUGHNESS</text>')
+    out.append(f'<text class="w-big" x="{_CX}" y="{_CY + 24}" text-anchor="middle" font-size="36" font-weight="800" fill="#111827">'
                f'<tspan data-slot="wheel-score-overall">{scores["overall"]}</tspan><tspan font-size="16" fill="#4b5563">/10</tspan></text>')
     for key, ang, width in (("top", 0, None), ("right", 90, None), ("bottom", 180, None), ("left", 270, None)):
         word = _esc(str(words.get(key, "")).upper())
@@ -301,7 +303,7 @@ def wheel_svg(scores, words, colours):
         rw, rh = (w, 24) if horiz else (24, w)
         out.append(f'<rect x="{_n(x - rw / 2)}" y="{_n(y - rh / 2)}" width="{rw}" height="{rh}" rx="12" fill="#fff" stroke="#d1d5db"/>')
         tr = "" if horiz else f' transform="rotate({90 if ang == 90 else -90} {_n(x)} {_n(y)})"'
-        out.append(f'<text x="{_n(x)}" y="{_n(y + 1)}" text-anchor="middle" dominant-baseline="central" font-size="12" '
+        out.append(f'<text class="w-word" x="{_n(x)}" y="{_n(y + 1)}" text-anchor="middle" dominant-baseline="central" font-size="12" '
                    f'font-weight="800" letter-spacing="1.4" fill="#111827"{tr} data-slot="wheel-word-{key}">{word}</text>')
     out.append("</svg>")
     return "\n".join(out)
@@ -327,7 +329,7 @@ def cycle_svg(centre_text):
 <g stroke="#6b7280" stroke-width="2.2" fill="none" marker-end="url(#ah)"><path d="M66 42H196"/><path d="M236 74V96"/><path d="M200 128H70"/><path d="M32 96V74"/></g>
 <g font-size="10" font-weight="800" fill="#fff" text-anchor="middle">
 <circle cx="36" cy="42" r="29" fill="#C0262D"/><text x="36" y="45">Thoughts</text>
-<circle cx="232" cy="42" r="29" fill="#E8821E"/><text x="232" y="45">Emotions</text>
+<circle class="cy-emo" cx="232" cy="42" r="29" fill="#E8821E"/><text x="232" y="45">Emotions</text>
 <circle cx="232" cy="128" r="29" fill="#2F6FC0"/><text x="232" y="125">Physical</text><text x="232" y="136">Responses</text>
 <circle cx="36" cy="128" r="29" fill="#0E7A4F"/><text x="36" y="131">Behaviour</text></g>
 <g text-anchor="middle" fill="#111827" data-slot="cycle-centre">{centre}</g></svg>'''
@@ -457,8 +459,11 @@ def context(summary, draft=None):
     }
 
 
-def render_html(summary):
-    return render_to_string("mtq/summary.html", context(summary))
+def render_html(summary, toolbar=None):
+    """`toolbar` ({back_url, back_label, pdf_url}) is only given for the on-screen page; the PDF has none."""
+    ctx = context(summary)
+    ctx["toolbar"] = toolbar
+    return render_to_string("mtq/summary.html", ctx)
 
 
 def render_pdf(html):

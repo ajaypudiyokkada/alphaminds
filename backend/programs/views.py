@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 
 from athletes.models import Athlete
 
@@ -80,7 +81,13 @@ def summary_view(request, summary_id):
     summary = _summary_for(request.user, summary_id)
     if not summary.content:
         raise Http404("This summary has not been generated yet.")
-    response = HttpResponse(mtq_summary.render_html(summary))
+    athlete = summary.cycle.program.athlete
+    if athlete.user_id == request.user.pk and summary.is_approved:
+        back = ("/athlete/home/", "My dashboard")
+    else:
+        back = (reverse("admin:programs_athletesummary_change", args=[summary.pk]), "Back to the summary editor")
+    toolbar = {"back_url": back[0], "back_label": back[1], "pdf_url": reverse("summary_pdf", args=[summary.pk])}
+    response = HttpResponse(mtq_summary.render_html(summary, toolbar=toolbar))
     response["Cache-Control"] = "private, no-store"
     return response
 

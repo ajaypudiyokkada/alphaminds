@@ -179,6 +179,11 @@ cannot be approved without them. PDF: `/summaries/<id>/pdf/` renders the same HT
 A4 landscape, one page. Athletes see approved summaries only (portal card, view and PDF); staff of the athlete's centre
 and superusers can preview drafts (marked "Draft · not approved").
 
+On screen the summary is responsive (one template, two modes): phone single column in the order header, wheel and overall,
+what this means, strengths, areas to focus, cycle (four stacked cards), inhibitors, triggers, factor list, partner footer;
+tablet two columns; desktop (1280px and up) close to the A4 layout. The print media rules are the fixed A4 landscape layout
+and are what the PDF uses, so "Download PDF" always gives the A4 page. The toolbar (back link, Download PDF) is screen only.
+
 ## 8. Decisions
 
 | ID | Decision |

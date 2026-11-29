@@ -5,8 +5,18 @@
 <title>Mental Toughness Summary – {{ c.header.name }}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  /* A4 landscape, one page. Print: exact colours, no scripts. */
+  /* A4 landscape, one page. The PDF (and Print) use the fixed A4 layout in the @media print block below, unchanged;
+     the on-screen page is responsive (@media screen at the end). */
   @page { size: A4 landscape; margin: 8mm; }
+  :root { --cyan: #06c8d4; --indigo: #6366f1; --violet: #8b2fc9; --muted: #4b5563; --line: #e2e8f0;
+          --grad: linear-gradient(90deg, #06c8d4, #6366f1, #8b2fc9); }
+  main.m { display: contents; }
+  .screen-only { display: none; }
+  @media print {
+    .screen-only, .toolbar { display: none !important; }
+
+  
+  
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: #eef1f6; }
   body {
@@ -20,9 +30,7 @@
   }
   @media print { html, body { background: #fff; } .page { margin: 0; } }
 
-  :root { --cyan: #06c8d4; --indigo: #6366f1; --violet: #8b2fc9; --muted: #4b5563; --line: #e2e8f0;
-          --grad: linear-gradient(90deg, #06c8d4, #6366f1, #8b2fc9); }
-
+  
   /* ---------- shared ---------- */
   .panel { background: #fff; border: .3mm solid var(--line); border-radius: 2.2mm; padding: 2.4mm 2.8mm;
            display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
@@ -144,11 +152,224 @@
   .page.dense table.f td, .page.dense ol.n li, .page.dense ul.trig li { font-size: 6.2pt; } .page.dense .meaning ul.b li { font-size: 6.8pt; }
   .page.denser .card .ct b, .page.denser .focus .fh b { font-size: 6.6pt; } .page.denser .card .ct span, .page.denser ul.b li, .page.denser .intro { font-size: 6pt; }
   .page.denser table.f td, .page.denser ol.n li, .page.denser ul.trig li { font-size: 5.8pt; } .page.denser .meaning ul.b li { font-size: 6.3pt; }
+
+  }
+/* ===== SCREEN: mobile-first responsive. Print / PDF uses the fixed A4 rules above and ignores everything here. ===== */
+@media screen {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  html, body { margin: 0; background: #eef1f6; }
+  body { font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #111827; font-size: 15px; line-height: 1.5; }
+  img, svg { max-width: 100%; }
+  ul, ol { margin: 0; padding: 0; list-style: none; }
+  h1, h2, p { margin: 0; }
+
+  .page { width: 100%; max-width: 1320px; margin: 0 auto; padding: 12px 12px 28px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .page > * { min-width: 0; }
+
+  /* One flat list of blocks so the phone order is set with `order`; tablet and desktop place them on a grid. */
+  .mid, .centre, .c-top, .bottom { display: contents; }
+  .toolbar { order: -2; }
+  .header { order: 0; }
+  .wheel-panel { order: 1; }
+  .meaning { order: 2; }
+  .left { order: 3; }
+  .right { order: 4; }
+  .c-bot { order: 5; }
+  .bottom > .panel:nth-child(1) { order: 6; }
+  .bottom > .panel:nth-child(2) { order: 7; }
+  .bottom > .panel.wide { order: 8; }
+  .footer { order: 9; }
+
+  /* toolbar (links; at least 44px tall) */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .toolbar a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 18px;
+               border-radius: 999px; font-weight: 700; font-size: 15px; text-decoration: none; }
+  .toolbar .back { color: #1f2937; background: #fff; border: 1px solid #cbd5e1; }
+  .toolbar .pdf { color: #fff; background: #4338ca; border: 1px solid #4338ca; }
+  .toolbar a:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .toolbar .note { font-size: 14px; color: #92400e; font-weight: 700; }
+
+  /* panels */
+  .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; min-width: 0; }
+  .panel h2 { font-size: 13px; letter-spacing: .07em; text-transform: uppercase; font-weight: 800; color: #111827; padding-bottom: 8px;
+              margin-bottom: 12px; position: relative; }
+  .panel h2::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; border-radius: 3px;
+                     background: linear-gradient(90deg, #06c8d4, #6366f1, #8b2fc9); }
+  .t { overflow-wrap: anywhere; }
+
+  /* header */
+  .header { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px;
+            border-left: 6px solid #6366f1; }
+  .brand { order: -1; display: flex; align-items: center; }
+  .brand img { height: 40px; width: auto; display: block; }
+  .brand .name { font-size: 20px; font-weight: 800; }
+  .brand .tag { font-size: 13px; font-weight: 700; color: #5b21b6; }
+  .h-main h1 { font-size: 26px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .h-main .sub { font-size: 15px; font-weight: 700; color: #4338ca; margin-top: 4px; }
+  .h-main .meta { font-size: 15px; color: #374151; margin-top: 4px; }
+  .h-main .meta b { color: #111827; }
+  .assessor { border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+  .assessor .lbl { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #4b5563; font-weight: 700; }
+  .assessor .val { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+  .draft-flag { align-self: flex-start; background: #92400e; color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .08em;
+                padding: 6px 12px; border-radius: 8px; text-transform: uppercase; }
+
+  /* wheel + overall */
+  .wheel-panel { display: flex; flex-direction: column; }
+  .wheel-box { width: 100%; max-width: 420px; margin: 0 auto; }
+  .wheel { width: 100%; height: auto; display: block; }
+  .wheel .w-name { font-size: 15.2px; }
+  .wheel .w-group { font-size: 14.8px; letter-spacing: 1.6px; }
+  .wheel .w-word { font-size: 14.4px; letter-spacing: 1px; }
+  .wheel .w-score { font-size: 22px; }
+  .wheel .w-big { font-size: 38px; }
+  .wheel .w-label { display: none; }
+  .wheel textPath[href$="#g-control"] { fill: #0B6A44; }
+  .wheel textPath[href$="#g-challenge"] { fill: #27599B; }
+  .overall-line { text-align: center; margin-top: 8px; font-size: 16px; color: #374151; }
+  .overall-line b { font-size: 22px; color: #111827; }
+  .screen-only { display: revert; }
+  .meaning .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; font-size: 14px; font-weight: 700; color: #374151; }
+  .meaning .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .intro { font-size: 14px; color: #4b5563; margin-bottom: 10px; }
+  .scale { font-size: 14px; color: #4b5563; margin-top: 12px; }
+
+  /* lists, cards */
+  ul.b li { position: relative; padding-left: 20px; margin-top: 8px; font-size: 15px; line-height: 1.45; }
+  ul.b li:first-child { margin-top: 0; }
+  ul.b li::before { content: ""; position: absolute; left: 3px; top: 8px; width: 8px; height: 8px; border-radius: 50%;
+                    background: linear-gradient(135deg, #06c8d4, #8b2fc9); }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .icon { flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+          background: linear-gradient(135deg, #06c8d4, #6366f1 55%, #8b2fc9); }
+  .icon svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .card { display: flex; align-items: center; gap: 12px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; background: #fbfdff; }
+  .card .ct b { display: block; font-size: 16px; font-weight: 800; line-height: 1.25; }
+  .card .ct span { display: block; font-size: 14px; color: #4b5563; margin-top: 2px; line-height: 1.4; }
+  .focus { border: 1px solid #e2e8f0; border-top: 4px solid #6366f1; border-radius: 12px; padding: 12px; background: #fbfdff; }
+  .focus .fh { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .focus .fh b { font-size: 16px; font-weight: 800; line-height: 1.25; min-width: 0; }
+  .focus .fh em { font-style: normal; display: block; font-size: 14px; color: #4b5563; font-weight: 600; }
+
+  /* cycle: stacked cards on phone, the loop from tablet up */
+  .cycle { display: none; }
+  .cycle-stack { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .cy-card { border-left: 6px solid; border-radius: 10px; background: #f8fafc; padding: 10px 12px; }
+  .cy-card b { display: block; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+  .cy-arrow { text-align: center; font-size: 22px; line-height: 1.1; color: #6b7280; padding: 2px 0; }
+  .strip { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .strip .step { border-radius: 10px; padding: 10px 12px; background: #f1f5f9; border: 1px solid #e2e8f0; border-top: 4px solid #6366f1; }
+  .strip .step:nth-child(1) { border-top-color: #06c8d4; }
+  .strip .step:nth-child(5) { border-top-color: #8b2fc9; }
+  .strip .step b { display: block; font-size: 16px; font-weight: 800; }
+  .strip .step span { display: block; font-size: 14px; color: #4b5563; }
+  .strip .arr { align-self: center; color: #4338ca; font-weight: 800; font-size: 20px; transform: rotate(90deg); line-height: 1; }
+  .cycle-svg { width: 100%; height: auto; display: block; }
+  .cycle-svg .cy-emo { fill: #A8560A; }
+  .cycle .cbox[data-slot="cycle-box-emotions"] > b { color: #9A4F0A !important; }
+  .cycle .cbox[data-slot="cycle-box-physical"] > b { color: #27599B !important; }
+  .cycle .cbox[data-slot="cycle-box-behaviour"] > b { color: #0B6A44 !important; }
+  .cycle .cbox[data-slot="cycle-box-thoughts"] > b { color: #B01F26 !important; }
+
+  /* bottom panels */
+  ol.n li { position: relative; padding-left: 40px; margin-top: 12px; font-size: 15px; line-height: 1.4; min-height: 30px; }
+  ol.n li:first-child { margin-top: 0; }
+  ol.n { counter-reset: n; }
+  ol.n li { counter-increment: n; }
+  ol.n li::before { content: counter(n); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-size: 15px;
+                    font-weight: 800; text-align: center; line-height: 30px; background: linear-gradient(135deg, #4f46e5, #7e22ce); }
+  ol.n li b, ul.trig li b { display: block; font-weight: 700; }
+  ul.trig li { padding-left: 24px; }
+  ul.trig li::before { background: #C2640D; }
+  .sub2 { display: block; font-size: 14px; color: #4b5563; line-height: 1.4; }
+  .tbl-wrap { display: none; }
+  .f-list { margin: 0; }
+  .f-list .row { padding: 10px 0; border-top: 1px solid #e2e8f0; }
+  .f-list .row:first-child { border-top: 0; padding-top: 0; }
+  .f-list dt { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .f-list dt i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .f-list dd { margin: 2px 0 0 20px; font-size: 15px; color: #1f2937; }
+
+  /* footer: licensed partner block */
+  .footer { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; }
+  .footer .logos { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .footer .logos img { height: 34px; width: auto; display: block; }
+  .footer .logos .nm { font-size: 16px; font-weight: 800; }
+  .footer .logos .sep { width: 1px; height: 30px; background: #cbd5e1; }
+  .footer .disc { font-size: 13px; line-height: 1.5; color: #4b5563; }
+
+  /* ---------- tablet: two columns ---------- */
+  @media (min-width: 640px) {
+    .page { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 16px 32px; align-items: stretch; }
+    .toolbar { grid-column: 1 / -1; grid-row: 1; }
+    .header { grid-column: 1 / -1; grid-row: 2; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+    .brand { order: 3; margin-left: auto; }
+    .h-main { flex: 1 1 260px; }
+    .assessor { flex: 0 1 280px; }
+    .wheel-panel { grid-column: 1; grid-row: 3; }
+    .left { grid-column: 2; grid-row: 3; }
+    .meaning { grid-column: 1; grid-row: 4; }
+    .right { grid-column: 2; grid-row: 4; }
+    .c-bot { grid-column: 1 / -1; grid-row: 5; }
+    .bottom > .panel:nth-child(1) { grid-column: 1 / -1; grid-row: 6; }
+    .bottom > .panel:nth-child(2) { grid-column: 1 / -1; grid-row: 7; }
+    .bottom > .panel.wide { grid-column: 1 / -1; grid-row: 8; }
+    .footer { grid-column: 1 / -1; grid-row: 9; flex-direction: row; align-items: center; gap: 18px; }
+    .footer .logos { flex: none; }
+    .footer .disc { flex: 1; }
+    .cycle { display: flex; gap: 14px; align-items: stretch; }
+    .cycle-stack { display: none; }
+    .cycle .col { flex: 0 0 31%; display: flex; flex-direction: column; gap: 10px; }
+    .cycle .cbox { flex: 1; border-left: 6px solid; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+    .cycle .cbox b { display: block; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+    .cycle .cbox ul.b li { font-size: 14px; margin-top: 4px; }
+    .cycle .mid-svg { flex: 1; display: flex; align-items: center; min-width: 0; }
+    .cycle .mid-svg svg { width: 100%; height: auto; }
+    .strip { flex-direction: row; align-items: stretch; gap: 8px; }
+    .strip .step { flex: 1; }
+    .strip .arr { transform: none; }
+    .tbl-wrap { display: block; }
+    .f-list { display: none; }
+    table.f { width: 100%; border-collapse: collapse; }
+    table.f th { text-align: left; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #4b5563; font-weight: 700; padding: 0 12px 6px 0; }
+    table.f td { font-size: 15px; padding: 7px 12px 7px 0; border-top: 1px solid #e2e8f0; vertical-align: top; }
+    table.f td:first-child { font-weight: 800; white-space: nowrap; width: 38%; }
+    table.f td:first-child i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+    ul.trig, ol.n { }
+  }
+
+  /* ---------- desktop: close to the A4 layout (tablet layout between 1025 and 1279px, where four columns would squeeze the wheel) ---------- */
+  @media (min-width: 1280px) {
+    .page { max-width: 1440px; grid-template-columns: 260px 400px minmax(0, 1fr) 260px; gap: 16px; padding: 20px 20px 40px; }
+    .header { grid-column: 1 / -1; }
+    .left { grid-column: 1; grid-row: 3 / span 2; display: flex; flex-direction: column; }
+    .wheel-panel { grid-column: 2; grid-row: 3; }
+    .meaning { grid-column: 3; grid-row: 3; }
+    .right { grid-column: 4; grid-row: 3 / span 2; display: flex; flex-direction: column; }
+    .left .stack, .right .stack { flex: 1; }
+    .left .card, .right .focus { flex: 1; }
+    .c-bot { grid-column: 2 / span 2; grid-row: 4; }
+    .bottom > .panel:nth-child(1) { grid-column: 1; grid-row: 5; }
+    .bottom > .panel:nth-child(2) { grid-column: 2; grid-row: 5; }
+    .bottom > .panel.wide { grid-column: 3 / span 2; grid-row: 5; }
+    .footer { grid-row: 6; }
+    .cycle .col { flex-basis: 30%; }
+  }
+}
+
 </style>
 </head>
 <body>
 {# Data-slots mark every dynamic area. Rendered by programs/services/mtq_summary.py; do not add scripts: this page is also printed to PDF. #}
 <div class="page {{ density }}" data-slot="page">
+  {% if toolbar %}
+  <nav class="toolbar screen-only" aria-label="Summary actions" data-slot="toolbar">
+    <a class="back" href="{{ toolbar.back_url }}">&larr; {{ toolbar.back_label }}</a>
+    {% if is_draft %}<span class="note">Draft preview</span>{% endif %}
+    <a class="pdf" href="{{ toolbar.pdf_url }}">Download PDF (A4)</a>
+  </nav>
+  {% endif %}
 
   <!-- 1. HEADER BAND -->
   <header class="header">
@@ -167,10 +388,11 @@
     </div>
   </header>
 
+  <main class="m" aria-label="Mental toughness summary">
   <div class="mid">
 
     <!-- 2. STRENGTHS -->
-    <aside class="left panel">
+    <aside class="left panel" aria-label="Strengths">
       <h2>Strengths – what helps you perform</h2>
       <div class="stack" data-slot="strengths">
         {% for x in strengths %}
@@ -189,6 +411,7 @@
           <div class="wheel-box">
 {{ wheel|safe }}
           </div>
+          <p class="overall-line screen-only" data-slot="overall-line">Overall mental toughness <b>{{ scores.overall }}/10</b></p>
         </div>
         <div class="panel meaning">
           <h2>What this means</h2>
@@ -204,6 +427,16 @@
       <!-- 4. NEUROLOGICAL CYCLE -->
       <div class="panel c-bot">
         <h2>The Neurological Cycle</h2>
+        <div class="cycle-stack screen-only" data-slot="cycle-stack">
+          <div class="cy-card" style="border-color:#C0262D"><b style="color:#B01F26">Thoughts</b><ul class="b">{% for i in c.cycle.thoughts %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+          <div class="cy-arrow" aria-hidden="true">&darr;</div>
+          <div class="cy-card" style="border-color:#E8821E"><b style="color:#9A4F0A">Emotions</b><ul class="b">{% for i in c.cycle.emotions %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+          <div class="cy-arrow" aria-hidden="true">&darr;</div>
+          <div class="cy-card" style="border-color:#2F6FC0"><b style="color:#27599B">Physical responses</b><ul class="b">{% for i in c.cycle.body %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+          <div class="cy-arrow" aria-hidden="true">&darr;</div>
+          <div class="cy-card" style="border-color:#0E7A4F"><b style="color:#0B6A44">Behaviour</b><ul class="b">{% for i in c.cycle.behaviour %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+          <p class="sub2" style="text-align:center;margin-top:10px;font-weight:700">{{ c.cycle_centre }}</p>
+        </div>
         <div class="cycle">
           <div class="col">
             <div class="cbox" style="border-color:#C0262D" data-slot="cycle-box-thoughts"><b style="color:#C0262D">Thoughts</b>
@@ -222,13 +455,13 @@
           </div>
         </div>
         <div class="strip" data-slot="action-framework">
-          {% for st in c.action_framework %}{% if not forloop.first %}<div class="arr">→</div>{% endif %}<div class="step"><b>{{ st.title }}</b><span class="t">{{ st.line }}</span></div>{% endfor %}
+          {% for st in c.action_framework %}{% if not forloop.first %}<div class="arr" aria-hidden="true">→</div>{% endif %}<div class="step"><b>{{ st.title }}</b><span class="t">{{ st.line }}</span></div>{% endfor %}
         </div>
       </div>
     </section>
 
     <!-- 5. AREAS TO FOCUS -->
-    <aside class="right panel">
+    <aside class="right panel" aria-label="Areas to focus">
       <h2>Areas to focus</h2>
       <div class="stack" data-slot="focus-areas">
         {% for x in focus %}
@@ -264,8 +497,13 @@
           </tbody>
         </table>
       </div>
+      <dl class="f-list screen-only" data-slot="factor-statements-list">
+        {% for r in i_rows %}<div class="row"><dt><i style="background:{{ r.colour }}"></i>{{ r.label }}</dt><dd class="t">{{ r.text }}</dd></div>{% endfor %}
+      </dl>
     </section>
   </div>
+
+  </main>
 
   <!-- 7. FOOTER: licensed partner block (D-024) -->
   <footer class="footer" data-slot="footer">
