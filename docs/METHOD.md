@@ -43,9 +43,16 @@ the stage field is read-only everywhere else).
 | `planning` | The cycle has at least 1 **active short-term** and 1 **active long-term** goal. |
 | `in_training` | The calendar has sessions (develop or apply, not cancelled). |
 | `reassessing` | Only from `in_training`. |
-| `completed` (`complete_cycle`) | Every required protocol has been re-assessed during this cycle **and a `CycleReview` exists** (re-testing alone is never the only evidence of progress). Closes the cycle, opens the next one (Elite at `interpretation`, others at `goal_setting`) with this re-assessment as its baseline, and carries goals forward. If the review's decision is *complete the program*, the program is closed instead and no next cycle opens. |
+| `completed` (`complete_cycle`) | Every protocol in the template's **`reassessment_requirements`** (not the baseline list) has been re-assessed during this cycle **and a `CycleReview` exists** (re-testing alone is never the only evidence of progress). Closes the cycle, opens the next one (Elite at `interpretation`, others at `goal_setting`) with this re-assessment as its baseline, and carries goals forward. If the review's decision is *complete the program*, the program is closed instead and no next cycle opens. |
 
-`baseline_requirements` is stored as `{pillar_slug: {"protocols": [codes], "optional": bool}}`. An **optional**
+**Re-assessment does not force a paid MTQPlus every cycle.** `ProgramTemplate.reassessment_requirements` has the same
+shape and the same admin editor as the baseline list (empty means "same as the baseline"). Elite is seeded with the
+baseline list but **Personality Growth optional**. If MTQ is not re-taken in a cycle, the next cycle's interpretation
+uses the **latest MTQ on record** (`cycles.latest_mtq`), and a protocol in a pillar that was optional at the previous
+re-assessment counts as done in the next baseline when any completed assessment of it exists. The cycle admin page shows
+the date of that MTQ and whether it was taken in this cycle. A re-taken MTQ simply becomes the latest one.
+
+`baseline_requirements` (and `reassessment_requirements`) is stored as `{pillar_slug: {"protocols": [codes], "optional": bool}}`. An **optional**
 pillar (Basic personality) is still listed on the checklist but never blocks a stage.
 
 A "completed assessment" is an `AssessmentSession` of the athlete with status `completed` or `published`
@@ -70,7 +77,7 @@ history stays intact. Achieved and dropped goals are not carried.
 | Pillars | `KPIDomain` (kpis): `name`, public `slug`, `display_order` | master |
 | Frameworks, protocols, metrics | `KPIFramework`, `KPIProtocol`, `MetricDefinition` (kpis) | master |
 | What a metric is for | `MetricDefinition.metric_kind`, `counts_in_score`, `score_weight`, `interpretation_direction` | master |
-| Tier, baseline requirements, suggested cycle plan | `ProgramTemplate` (programs) | master |
+| Tier, baseline and re-assessment requirements, suggested cycle plan | `ProgramTemplate` (programs) | master |
 | The athlete's long-running Elite enrolment | `Program`: athlete, enrollment, template, status, start_date, notes | transactional |
 | One turn of the Method | `ProgramCycle`: number, stage, dates, focus pillars, plan notes, baseline source | transactional |
 | A scheduled visit | `ProgramSession`: cycle, phase (assess / develop / apply / reassess), planned protocols | transactional |

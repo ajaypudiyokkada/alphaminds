@@ -30,59 +30,75 @@ def _pillar_field(label):
     )
 
 
-class ProgramTemplateAdminForm(forms.ModelForm):
-    """Edit baseline_requirements as one protocol multi-select per pillar. It is still saved into the same
-    JSON field ({pillar_slug: [protocol codes]}), so nothing else changes."""
+PILLAR_CHOICES = [
+    ("personality-growth", "Personality Growth"), ("cognitive-performance", "Cognitive Performance"),
+    ("emotional-regulation", "Emotional Regulation"), ("adaptability-resilience", "Adaptability & Resilience"),
+    ("social-connectedness", "Social Connectedness"),
+]
 
-    # (pillar slug, form field name). The five pillars are fixed by design (core/pillars.py).
-    PILLAR_FIELDS = [
-        ("personality-growth", "required_personality_growth"),
-        ("cognitive-performance", "required_cognitive_performance"),
-        ("emotional-regulation", "required_emotional_regulation"),
-        ("adaptability-resilience", "required_adaptability_resilience"),
-        ("social-connectedness", "required_social_connectedness"),
-    ]
-    required_personality_growth = _pillar_field("Personality Growth")
-    required_cognitive_performance = _pillar_field("Cognitive Performance")
-    required_emotional_regulation = _pillar_field("Emotional Regulation")
-    required_adaptability_resilience = _pillar_field("Adaptability & Resilience")
-    required_social_connectedness = _pillar_field("Social Connectedness")
+
+class ProgramTemplateAdminForm(forms.ModelForm):
+    """Edit baseline_requirements and reassessment_requirements as one protocol multi-select per pillar plus an
+    "optional pillars" list each. They are saved into the same JSON fields
+    ({pillar_slug: {"protocols": [codes], "optional": bool}})."""
+
+    # (pillar slug, baseline field, re-assessment field). The five pillars are fixed (core/pillars.py).
+    PILLAR_FIELDS = [(slug, "required_" + slug.replace("-", "_")) for slug, _ in PILLAR_CHOICES]
+    REASSESS_FIELDS = [(slug, "reassess_" + slug.replace("-", "_")) for slug, _ in PILLAR_CHOICES]
+
+    for _slug, _label in PILLAR_CHOICES:
+        locals()["required_" + _slug.replace("-", "_")] = _pillar_field(_label)
+        locals()["reassess_" + _slug.replace("-", "_")] = _pillar_field(_label)
     optional_pillars = forms.MultipleChoiceField(
-        required=False, widget=forms.CheckboxSelectMultiple, label="Optional pillars",
-        choices=[("personality-growth", "Personality Growth"), ("cognitive-performance", "Cognitive Performance"),
-                 ("emotional-regulation", "Emotional Regulation"),
-                 ("adaptability-resilience", "Adaptability & Resilience"),
-                 ("social-connectedness", "Social Connectedness")],
+        required=False, widget=forms.CheckboxSelectMultiple, label="Optional pillars (baseline)", choices=PILLAR_CHOICES,
         help_text="An optional pillar is still listed on the checklist but never blocks a stage.",
     )
+    reassess_optional_pillars = forms.MultipleChoiceField(
+        required=False, widget=forms.CheckboxSelectMultiple, label="Optional pillars (re-assessment)",
+        choices=PILLAR_CHOICES,
+        help_text="Elite: Personality Growth is optional so a paid MTQPlus is not forced every cycle.",
+    )
+    del _slug, _label
 
     class Meta:
         model = ProgramTemplate
         fields = "__all__"
 
+    # (field list, optional-field name, JSON attribute, requirements() flag)
+    SETS = [
+        ("PILLAR_FIELDS", "optional_pillars", "baseline_requirements", False),
+        ("REASSESS_FIELDS", "reassess_optional_pillars", "reassessment_requirements", True),
+    ]
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        current = self.instance.requirements() if self.instance.pk else {}
-        self.initial["optional_pillars"] = [s for s, r in current.items() if r["optional"]]
-        for slug, name in self.PILLAR_FIELDS:
-            field = self.fields[name]
-            field.queryset = (
-                KPIProtocol.objects.filter(framework__domain__slug=slug, is_active=True)
-                .select_related("framework")
-                .order_by("framework__display_order", "framework__name", "display_order", "name")
-            )
-            field.help_text = "Protocols that must have a completed assessment for the baseline of this pillar."
-            self.initial[name] = list(current.get(slug, {}).get("protocols", []))
+        for fields_attr, optional_name, _, reassessment in self.SETS:
+            current = self.instance.requirements(reassessment=reassessment) if self.instance.pk else {}
+            self.initial[optional_name] = [s for s, r in current.items() if r["optional"]]
+            for slug, name in getattr(self, fields_attr):
+                field = self.fields[name]
+                field.queryset = (
+                    KPIProtocol.objects.filter(framework__domain__slug=slug, is_active=True)
+                    .select_related("framework")
+                    .order_by("framework__display_order", "framework__name", "display_order", "name")
+                )
+                field.help_text = ("Protocols that must have a completed assessment for the "
+                                   + ("re-assessment" if reassessment else "baseline") + " of this pillar.")
+                self.initial[name] = list(current.get(slug, {}).get("protocols", []))
 
     def save(self, commit=True):
-        data = self.instance.requirements()
-        optional = set(self.cleaned_data.get("optional_pillars", []))
-        for slug, name in self.PILLAR_FIELDS:
-            chosen = [p.code for p in self.cleaned_data.get(name, [])]
-            old = data.get(slug, {}).get("protocols", [])
-            kept = [c for c in old if c in chosen]  # keep the existing order
-            data[slug] = {"protocols": kept + [c for c in chosen if c not in kept], "optional": slug in optional}
-        self.instance.baseline_requirements = data
+        for fields_attr, optional_name, attr, reassessment in self.SETS:
+            if reassessment and not self.instance.reassessment_requirements:
+                data = self.instance.requirements(reassessment=True)  # falls back to the baseline
+            else:
+                data = self.instance.requirements(reassessment=reassessment)
+            optional = set(self.cleaned_data.get(optional_name, []))
+            for slug, name in getattr(self, fields_attr):
+                chosen = [p.code for p in self.cleaned_data.get(name, [])]
+                old = data.get(slug, {}).get("protocols", [])
+                kept = [c for c in old if c in chosen]  # keep the existing order
+                data[slug] = {"protocols": kept + [c for c in chosen if c not in kept], "optional": slug in optional}
+            setattr(self.instance, attr, data)
         return super().save(commit=commit)
 
 
@@ -93,7 +109,7 @@ class ProgramTemplateAdmin(admin.ModelAdmin):
     list_filter = ("tier", "review_status", "is_active")
     search_fields = ("name",)
     filter_horizontal = ("protocols",)
-    readonly_fields = ("baseline_requirements_view", "created_at", "updated_at")
+    readonly_fields = ("baseline_requirements_view", "reassessment_requirements_view", "created_at", "updated_at")
     fieldsets = (
         ("Core", {"fields": ("tier", "name", "program_type", "description", "review_status", "is_active")}),
         ("Cycle (default length: draft, pending SME)", {"fields": ("duration_weeks", "sessions_per_week", "default_cycle_plan")}),
@@ -106,6 +122,13 @@ class ProgramTemplateAdmin(admin.ModelAdmin):
                            "however many visits that takes. Choose protocols per pillar; the saved value is "
                            "shown read-only below.",
         }),
+        ("Re-assessment: required assessments per pillar", {
+            "fields": tuple(name for _, name in ProgramTemplateAdminForm.REASSESS_FIELDS)
+                      + ("reassess_optional_pillars", "reassessment_requirements_view"),
+            "description": "What must be re-assessed before a cycle can be completed. Elite: the baseline list with "
+                           "Personality Growth optional. If MTQ is not re-taken, the next cycle's interpretation uses "
+                           "the latest MTQ on record.",
+        }),
         ("Protocols this template uses", {"fields": ("protocols",), "classes": ("collapse",)}),
         ("Metadata", {"fields": ("metadata",), "classes": ("collapse",)}),
         ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
@@ -114,6 +137,11 @@ class ProgramTemplateAdmin(admin.ModelAdmin):
     @admin.display(description="Saved value (JSON)")
     def baseline_requirements_view(self, obj):
         return format_html("<pre style='margin:0'>{}</pre>", json.dumps(obj.baseline_requirements or {}, indent=2))
+
+
+    @admin.display(description="Saved value (JSON)")
+    def reassessment_requirements_view(self, obj):
+        return format_html("<pre style='margin:0'>{}</pre>", json.dumps(obj.reassessment_requirements or {}, indent=2))
 
 
 # ── Program ───────────────────────────────────────────────────────────────────
@@ -215,9 +243,20 @@ class ProgramCycleAdmin(admin.ModelAdmin):
         if not obj.pk:
             return "Save the cycle first."
         summary = AthleteSummary.objects.filter(cycle=obj).first()
+        mtq = cycle_rules.latest_mtq(obj)
+        if mtq is None:
+            mtq_text = "none on record"
+        else:
+            where = mtq.program_session.cycle.cycle_number if mtq.program_session_id else None
+            mtq_text = f"{timezone.localtime(mtq.assessed_on):%d %b %Y}" + (
+                f" (taken in cycle {where})" if where else "")
+            if where == obj.cycle_number:
+                mtq_text += ", taken this cycle"
+            elif obj.baseline_source_id:
+                mtq_text += ": not re-taken this cycle, so interpretation uses this one"
         return format_html(
-            "<ul><li>MTQ reports uploaded: {}</li><li>Athlete summary: {}</li><li>Cycle review: {}</li></ul>",
-            obj.reports.filter(is_active=True).count(),
+            "<ul><li>Latest MTQ on record: {}</li><li>MTQ reports uploaded: {}</li><li>Athlete summary: {}</li><li>Cycle review: {}</li></ul>",
+            mtq_text, obj.reports.filter(is_active=True).count(),
             summary.get_status_display() if summary else "not written",
             "done" if CycleReview.objects.filter(cycle=obj).exists() else "not done",
         )

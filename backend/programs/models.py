@@ -123,6 +123,12 @@ class ProgramTemplate(TimeStampedActiveModel):
                   "protocol of every non-optional pillar has a completed assessment, however many visits that "
                   "takes. An optional pillar never blocks a stage.",
     )
+    reassessment_requirements = models.JSONField(
+        default=dict, blank=True,
+        help_text="Same shape as baseline_requirements: what the re-assessment at the end of a cycle must cover. "
+                  "Elite: the baseline list with Personality Growth optional, so a paid MTQPlus is not forced every "
+                  "cycle. Empty = same as the baseline.",
+    )
     default_cycle_plan = models.JSONField(
         default=dict, blank=True,
         help_text="Suggested weeks / sessions per cycle. A starting point only; the coach adjusts it.",
@@ -144,11 +150,14 @@ class ProgramTemplate(TimeStampedActiveModel):
     def __str__(self):
         return self.name
 
-    def requirements(self):
-        """baseline_requirements as {slug: {"protocols": [codes], "optional": bool}} (the old plain list
-        shape is still read)."""
+    def requirements(self, reassessment=False):
+        """baseline_requirements (or reassessment_requirements, which falls back to the baseline when empty) as
+        {slug: {"protocols": [codes], "optional": bool}} (the old plain list shape is still read)."""
+        raw = self.baseline_requirements
+        if reassessment and self.reassessment_requirements:
+            raw = self.reassessment_requirements
         out = {}
-        for slug, v in (self.baseline_requirements or {}).items():
+        for slug, v in (raw or {}).items():
             if isinstance(v, dict):
                 out[slug] = {"protocols": list(v.get("protocols", [])), "optional": bool(v.get("optional"))}
             else:

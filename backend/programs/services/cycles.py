@@ -51,14 +51,26 @@ class StageError(ValidationError):
 
 # ── Checklists ───────────────────────────────────────────────────────────────
 
-def _checklist(program, visits):
-    """Per pillar: which required protocols are done and which are still missing."""
-    required = program.template.requirements()
+def _checklist(program, visits, reassessment=False, carry_over=False):
+    """Per pillar: which required protocols are done and which are still missing.
+
+    reassessment: use the template's reassessment_requirements. carry_over: a protocol in a pillar that was
+    optional at the previous re-assessment (Elite: MTQPlus) also counts as done when ANY completed assessment of it
+    is on record, so an MTQ that was not re-taken is not asked for again; the latest one is used."""
+    required = program.template.requirements(reassessment=reassessment)
     done_codes = set(
         AssessmentSession.objects.filter(
             athlete_id=program.athlete_id, is_active=True, status__in=DONE_STATUSES, program_session__in=visits,
         ).values_list("protocol__code", flat=True)
     )
+    if carry_over:
+        optional_then = program.template.requirements(reassessment=True)
+        carried = [c for slug, r in optional_then.items() if r["optional"] for c in r["protocols"]]
+        done_codes |= set(
+            AssessmentSession.objects.filter(
+                athlete_id=program.athlete_id, is_active=True, status__in=DONE_STATUSES, protocol__code__in=carried,
+            ).values_list("protocol__code", flat=True)
+        )
     names = dict(KPIProtocol.objects.filter(code__in=[c for r in required.values() for c in r["protocols"]])
                  .values_list("code", "name"))
     order = {d.slug: (d.display_order, d.name) for d in KPIDomain.objects.filter(slug__in=list(required))}
@@ -81,13 +93,24 @@ def baseline_checklist(cycle):
         visits = ProgramSession.objects.filter(cycle_id=cycle.baseline_source_id, phase=Phase.REASSESS, is_active=True)
     else:
         visits = ProgramSession.objects.filter(cycle=cycle, phase=Phase.ASSESS, is_active=True)
-    return _checklist(cycle.program, visits)
+    return _checklist(cycle.program, visits, carry_over=bool(cycle.baseline_source_id))
 
 
 def reassessment_checklist(cycle):
-    """Same shape, for this cycle's own re-assessment visits."""
+    """Same shape, for this cycle's own re-assessment visits, against reassessment_requirements."""
     visits = ProgramSession.objects.filter(cycle=cycle, phase=Phase.REASSESS, is_active=True)
-    return _checklist(cycle.program, visits)
+    return _checklist(cycle.program, visits, reassessment=True)
+
+
+def latest_mtq(cycle):
+    """The most recent completed MTQ assessment on record for the cycle's athlete, or None. This is what a
+    cycle's interpretation uses when MTQ was not re-taken. Returns the AssessmentSession."""
+    return (
+        AssessmentSession.objects.filter(
+            athlete_id=cycle.program.athlete_id, is_active=True, status__in=DONE_STATUSES,
+            protocol__framework__name="MTQ Assessment",
+        ).select_related("program_session__cycle").order_by("-assessed_on").first()
+    )
 
 
 def _missing_text(checklist):

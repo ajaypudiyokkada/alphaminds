@@ -58,6 +58,13 @@ def elite_requirements():
     return {slug: {"protocols": list(codes), "optional": False} for slug, codes in ELITE_BASELINE_REQUIREMENTS.items()}
 
 
+def elite_reassessment_requirements():
+    """The baseline list, but MTQPlus is optional at re-assessment (it is paid; not forced every cycle)."""
+    out = elite_requirements()
+    out["personality-growth"]["optional"] = True
+    return out
+
+
 ELITE_CYCLE_PLAN = {
     "cycle_weeks": 12,
     "sessions_per_week": 2,
@@ -127,6 +134,7 @@ def seed_programs(apps):
     elite.sessions_per_week = ELITE_CYCLE_PLAN["sessions_per_week"]
     elite.baseline_requirements = elite_requirements()
     elite.review_status = "draft_pending_sme"
+    elite.reassessment_requirements = elite_reassessment_requirements()
     elite.default_cycle_plan = ELITE_CYCLE_PLAN
     elite.is_active = True
     elite.save()
@@ -143,6 +151,7 @@ def seed_programs(apps):
         t.description = ("Draft, pending the SME. Personality is assessed with the personality type profile; "
                          "the other pillars are not defined yet.")
         t.baseline_requirements = requirements_for(TYPE_PROFILE_PROTOCOLS, optional=cfg["optional"])
+        t.reassessment_requirements = t.baseline_requirements
         t.default_cycle_plan = {"status": "draft - pending SME"}
         t.review_status = "draft_pending_sme"
         t.is_active = False
