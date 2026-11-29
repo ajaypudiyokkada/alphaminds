@@ -145,7 +145,7 @@ server {
     listen [::]:80;
     server_name example.com www.example.com;
 
-    client_max_body_size 10m;
+    client_max_body_size 32m;
 
     location / {
         proxy_pass http://127.0.0.1:8010;
@@ -208,13 +208,29 @@ Never run `docker compose --env-file backend/.env down -v` unless you intend to 
 - HSTS: once HTTPS is confirmed stable, add `add_header Strict-Transport-Security "max-age=31536000" always;` in the nginx 443 block (or set `SECURE_HSTS_SECONDS` in settings).
 - Email uses the console backend; configure SMTP in `settings.py` before relying on password-reset or enquiry mails.
 
-## MTQ summary PDF (Playwright / Chromium)
+## MTQ release checklist (summary, PDF, report upload, mentors)
 
-The image installs Chromium at build time (`playwright install --with-deps chromium` in `backend/Dockerfile`), so the
-first `docker compose ... up -d --build` after this change is larger and slower (about 400 MB more). Nothing else to
-configure. Before approving a summary, add the assessor's licence number on their staff profile in the admin, and check
-that `backend/core/static/branding/partners/` holds `mtqplus.*` and `aqr.*` (a missing logo falls back to the text name).
-The disclaimer wording is in `backend/programs/content/mtq_content_library_v0.1.yaml` (`fixed_text.partner_disclaimer`).
+1. **Rebuild the image** (`docker compose --env-file backend/.env up -d --build`). It now installs Chromium
+   (`playwright install --with-deps chromium`, about 400 MB more, slower first build) and new Python packages
+   (`playwright`, `pdfplumber`, `python-docx`, `Pillow`, `PyYAML`). The Docker build has not been run on the dev machine
+   (no Docker there): watch the first build.
+2. **Migrations run by themselves** on start (`migrate` is in the compose command). New ones: `orgs.0003` (licence number on
+   the staff profile), `athletes.0005` and `0006` (mentor assignments and the "Mentor" group), `assessments.0006` (MTQ
+   assessments), `programs.0009` and `0010` (summary fields, reports linked to assessments). Nothing to seed.
+3. **Environment variables: none are required.** `PRIVATE_MEDIA_ROOT` is already set by the compose file and now matters more:
+   uploaded AQR reports and imported summaries live there, so the `alphaminds_private_media` volume must persist and be backed
+   up. Optional: `MTQ_CONTENT_LIBRARY` to point at another copy of the content library YAML (default is the one in the image).
+4. **nginx:** a report upload can carry 3 PDFs of up to 10 MB each, so set `client_max_body_size 32m;` in the server block
+   (older sample values of 10m or 12m are too small for a full upload) and reload nginx.
+5. **Memory:** each PDF render starts a headless Chromium (about 300 to 500 MB while it runs) and the compose file gives it
+   `shm_size: 512m`. Plan for at least 2 GB of RAM with 3 gunicorn workers, and consider `--timeout 60`.
+6. **Fonts:** the image has no Inter, so the PDF falls back to the system sans-serif (slightly different look from a laptop).
+   To match, add a font package in the Dockerfile.
+7. **First-time data in the admin:** put each assessor's MTQ licence number on their staff profile (a summary cannot be approved
+   without it), and create mentors (a user in the "Mentor" group plus assignments under Athletes > Mentor assignments).
+   The MTQPlus and AQR logos are in the repository (`backend/core/static/branding/partners/`), so they ship in the image.
+8. **Check after deploy:** log in as staff, upload a report on an athlete page, create the summary draft, preview it, download
+   the PDF (it must be one A4 landscape page).
 
 ## Private file storage (MTQ reports)
 
@@ -227,7 +243,7 @@ On the server:
    `PRIVATE_MEDIA_ROOT=/app/private_media`. Without the volume, reports are lost on every rebuild.
 2. **Do not** point nginx (or WhiteNoise) at this folder, and do not add it to `MEDIA`/`STATIC` settings. nginx only
    proxies to `127.0.0.1:8010`; keep it that way.
-3. In the nginx server block set `client_max_body_size 12m;` (reports are up to 10 MB; the default 1 MB rejects them)
+3. In the nginx server block set `client_max_body_size 32m;` (a report upload is up to 3 PDFs of 10 MB; the default 1 MB rejects them)
    and reload nginx. If gunicorn times out on slow uploads, raise `--timeout` above the default 30 s.
 4. The directory must be writable by the container user (the image runs as root, so a named volume works as is). If you
    use a host folder instead, `chown` it to match and keep it `chmod 700`.

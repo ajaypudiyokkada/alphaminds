@@ -108,8 +108,11 @@ def band(lib, score):
     return "low", lib["bands"]["low"]["label"]
 
 
+REFRAME = "reframe"  # marks the low-Challenge strength card in the list returned by select()
+
+
 def select(lib, scores):
-    """Strengths and development areas, with the qualifiers of the rules."""
+    """Strengths and development areas, with the qualifiers of the rules (repository 3.9)."""
     rules = lib["rules"]
     tie = {f: i for i, f in enumerate(rules.get("tie_break_order", FACTORS))}
     desc = sorted(FACTORS, key=lambda f: (-scores[f], tie[f]))
@@ -117,7 +120,9 @@ def select(lib, scores):
 
     strengths = [(f, "") for f in desc if scores[f] >= rules["strength_min"]][: rules["max_strengths"]]
     if len(strengths) < rules["min_strengths"]:
-        strengths = [(f, rules["relative_strength_qualifier"]) for f in desc[: rules["min_strengths"]]]
+        # relative strengths: the highest factors, but only from those scoring the floor (5) or more, never lower
+        floor = rules.get("relative_strength_floor", 5)
+        strengths = [(f, rules["relative_strength_qualifier"]) for f in desc if scores[f] >= floor][: rules["min_strengths"]]
 
     dev = [(f, "") for f in asc if scores[f] <= rules["development_max"]][: rules["max_development"]]
     if len(dev) < rules["max_development"] and rules.get("development_fill_from_5"):
@@ -130,7 +135,27 @@ def select(lib, scores):
     # guard: never both. A development area wins (it is the honest reading); the strengths list just gets shorter.
     dev_set = {f for f, _ in dev}
     strengths = [(f, q) for f, q in strengths if f not in dev_set]
+    # still short of 3 and Challenge is low: add the "prefers structure and predictability" card (qualifier applies)
+    if (len(strengths) < rules["min_strengths"] and scores.get("challenge", 10) <= rules.get("low_challenge_reframe_max", 4)
+            and lib["factors"]["risk_orientation"].get("low_reframe")):
+        strengths.append((REFRAME, rules["relative_strength_qualifier"]))
     return strengths, dev
+
+
+def cycle_items(lib, dev_factors):
+    """The neurological cycle boxes: items from the top N development factors, mixed (one from each factor first),
+    at most `cycle_items_per_box` per box, no duplicates."""
+    rules, F = lib["rules"], lib["factors"]
+    n, per = rules.get("cycle_factors", 2), rules.get("cycle_items_per_box", 2)
+    top = list(dev_factors)[:n]
+    out = {k: [] for k in ("thoughts", "emotions", "body", "behaviour")}
+    for k in out:
+        lists = [list(F[f]["development"]["cycle"].get(k, [])) for f in top]
+        for rnd in range(max((len(x) for x in lists), default=0)):  # round-robin across the factors
+            for lst in lists:
+                if rnd < len(lst) and lst[rnd] not in out[k] and len(out[k]) < per:
+                    out[k].append(lst[rnd])
+    return out
 
 
 def _c_extremes(scores):
@@ -176,21 +201,22 @@ def build_content(athlete, scores, assessed_on):
 
     meaning = [overall_line]
     if strengths:
-        meaning.append("Strongest areas: " + ", ".join(f"{label(f)} ({scores[f]})" for f, _ in strengths[:2]) + ".")
+        named = [(f, q) for f, q in strengths if f != REFRAME]
+        if named:
+            meaning.append("Strongest areas: " + ", ".join(f"{label(f)} ({scores[f]})" for f, _ in named[:2]) + ".")
     if dev:
         meaning.append("Biggest chances to grow: " + ", ".join(f"{label(f)} ({scores[f]})" for f, _ in dev[:2]) + ".")
-    if band(lib, scores["challenge"])[0] == "low" and "low_reframe" in F["risk_orientation"]:
-        meaning[-1] += f" A low Challenge score can also read as: {F['risk_orientation']['low_reframe'].lower()}."
 
     def with_q(text, q):
         return f"{text.rstrip('.')} ({q})." if q else text
 
-    cycle = {k: [] for k in ("thoughts", "emotions", "body", "behaviour")}
-    for f, _ in dev:
-        for k in cycle:
-            for item in F[f]["development"]["cycle"].get(k, []):
-                if item not in cycle[k] and len(cycle[k]) < 2:
-                    cycle[k].append(item)
+    cycle = cycle_items(lib, [f for f, _ in dev])
+
+    def strength_card(f, q):
+        if f == REFRAME:  # not tied to a factor, so it is never checked against a score
+            r = F["risk_orientation"]["low_reframe"]
+            return {"factor": None, "reframe": True, "title": r["title"], "line": with_q(r["line"], q)}
+        return {"factor": f, "title": F[f]["strength"]["title"], "line": with_q(F[f]["strength"]["line"], q)}
 
     return {
         "library_version": lib["meta"]["version"],
@@ -202,10 +228,7 @@ def build_content(athlete, scores, assessed_on):
         "overall_line": overall_line,
         "meaning": meaning,
         "wheel_words": {k: v for k, v in lib["wheel"]["outer_words_default"].items()},
-        "strengths": [
-            {"factor": f, "title": F[f]["strength"]["title"], "line": with_q(F[f]["strength"]["line"], q)}
-            for f, q in strengths
-        ],
+        "strengths": [strength_card(f, q) for f, q in strengths],
         "focus": [
             {"factor": f, "title": F[f]["development"]["title"],
              "sub": f"{label(f)} · {scores[f]}/10" + (f" · {q}" if q else ""),
@@ -479,7 +502,7 @@ def render_pdf(html):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--no-sandbox"])
+        browser = p.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
         try:
             page = browser.new_page()
             page.set_content(html, wait_until="load")

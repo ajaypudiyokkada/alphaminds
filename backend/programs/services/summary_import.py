@@ -382,13 +382,7 @@ def import_summary(summary, upload):
             if mapped:  # inhibitors, triggers and the cycle are not in an imported summary: the library supplies them
                 c["inhibitors"] = [dict(F[f]["development"]["inhibitor"]) for f in mapped]
                 c["triggers"] = [dict(F[f]["development"]["trigger"]) for f in mapped]
-                cyc = {k: [] for k in ("thoughts", "emotions", "body", "behaviour")}
-                for f in mapped:
-                    for k in cyc:
-                        for item in F[f]["development"]["cycle"].get(k, []):
-                            if item not in cyc[k] and len(cyc[k]) < 2:
-                                cyc[k].append(item)
-                c["cycle"] = cyc
+                c["cycle"] = ms.cycle_items(lib, mapped)
     if actions:
         report["found"].append("focus_actions")
     leftover = loose + [t for ts in action_by_factor.values() for t in ts]
@@ -443,7 +437,8 @@ def consistency_warnings(summary):
 def unlinked_items(summary):
     """Titles of strengths / development areas that are not tied to a factor (so they cannot be checked). Informational."""
     c = summary.content or {}
-    return [x.get("title") or "(untitled)" for x in c.get("strengths", []) + c.get("focus", []) if not x.get("factor")]
+    return [x.get("title") or "(untitled)" for x in c.get("strengths", []) + c.get("focus", [])
+            if not x.get("factor") and not x.get("reframe")]
 
 
 def warnings_hash(warnings):

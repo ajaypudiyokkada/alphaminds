@@ -368,7 +368,7 @@ Header (athlete, sport, date, assessor and licence)	Athlete profile + capture re
 Profile wheel and overall score	13 captured scores
 What this means (overall line)	Overall band template
 Strengths (up to 5)	Rule-selected factors + content library
-Neurological cycle (thoughts, emotions, body, behaviour)	Content library entries of the development factors
+Neurological cycle (thoughts, emotions, body, behaviour)	Content library entries of the top 2 development factors (max 2 per box, no duplicates)
 Areas to focus / Top 3 development areas	Rule-selected factors + content library
 Top 3 inhibitors and key triggers	Content library entries of the development factors
 "I statement" table, intro, Notice → Choose → Reinforce	Fixed text
@@ -414,12 +414,13 @@ The exact tracking method remains to be defined.
 3.9 Summary generation rules (algorithm)
 Bands for every scale: 1–3 Low; 4–5 Developing; 6–7 Solid; 8–10 High.
 1.	Parse and validate the scores (3.8).
-2.	Strengths: factors scoring 6 or more, highest first, up to 5. If fewer than 3 qualify, use the 3 relatively highest factors and add the qualifier "in stable, routine conditions".
+2.	Strengths: factors scoring 6 or more, highest first, up to 5. If fewer than 3 qualify, use the 3 relatively highest factors and add the qualifier "in stable, routine conditions". Relative strengths come only from factors scoring 5 or more, never lower (library rule relative_strength_floor); if that leaves fewer than 3, see step 7.
 3.	Development areas / inhibitors / triggers: factors scoring 4 or less, lowest first, up to 3. If fewer than 3 qualify, add factors scoring 5 with the qualifier "under pressure".
 4.	Guard: a factor can never appear as both a strength and a development area.
 5.	Ties are broken by the fixed factor order of the wheel.
 6.	Overall line: a template chosen by the Overall band, naming the strongest and weakest of the 4 Cs.
-7.	Special case observed in SME practice: a low Challenge profile may also be described positively as "prefers structure and predictability".
+7.	Low Challenge (implemented): if there are still fewer than 3 strengths after steps 2 and 4 and the Challenge C score is 4 or less, add a strength card "Prefers Structure and Predictability" ("Performs best with clear plans, roles and routines.") from the content library's low_reframe, with the same qualifier. It is not tied to a factor, so it is not checked against a score.
+8.	Neurological cycle: combine the items of the top 2 development factors (one from each factor first), at most 2 items per box, no duplicates.
 8.	All wording comes from the AlphaMinds content library (factor × strength/development), never from AQR report text.
 9.	The draft is reviewed and edited by the coach, then approved; only approved summaries are visible to the athlete and exportable.
 Content library: mtq_content_library (v0.1 draft, 29 Nov 2026) — maintained by the SME; status pending review.

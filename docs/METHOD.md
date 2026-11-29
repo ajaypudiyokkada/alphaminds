@@ -168,7 +168,7 @@ prints the structure as stored.
 ## 7b. The MTQ athlete summary (rendering and PDF)
 
 `programs/services/mtq_summary.py` turns the 13 captured STEN scores into the summary: rules from the repository
-(section 3.9) and wording from the content library `backend/programs/content/mtq_content_library_v0.1.yaml`
+(section 3.9) and wording from the content library `backend/programs/content/mtq_content_library_v0.2.yaml`
 (`settings.MTQ_CONTENT_LIBRARY`; it moved here from `docs/` so it ships in the Docker image). The result is stored on
 `AthleteSummary.content` (editable) with the score snapshot in `AthleteSummary.scores`. The wheel is generated as SVG in
 Python (no chart library); icons are inline Lucide SVGs. The template is `templates/mtq/summary.html`, every dynamic

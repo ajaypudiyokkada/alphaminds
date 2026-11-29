@@ -141,7 +141,7 @@ STORAGES = {
 PRIVATE_MEDIA_ROOT = Path(env('PRIVATE_MEDIA_ROOT') or BASE_DIR / "private_media")
 
 # Content library for the MTQPlus athlete summary (rules, wording, disclaimer). Editable YAML, no code change needed.
-MTQ_CONTENT_LIBRARY = Path(env('MTQ_CONTENT_LIBRARY') or BASE_DIR / "programs" / "content" / "mtq_content_library_v0.1.yaml")
+MTQ_CONTENT_LIBRARY = Path(env('MTQ_CONTENT_LIBRARY') or BASE_DIR / "programs" / "content" / "mtq_content_library_v0.2.yaml")
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

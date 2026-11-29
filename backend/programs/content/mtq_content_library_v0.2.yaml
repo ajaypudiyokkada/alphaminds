@@ -1,12 +1,13 @@
 # AlphaMinds MTQPlus Summary - Content Library
-# Version: 0.1 (DRAFT for SME review) - 29 Nov 2026
+# Version: 0.2 (DRAFT for SME review) - 30 Nov 2026
+# v0.2: relative strengths only from factors scoring 5 or more; low-Challenge reframe card; cycle from the top 2 development factors.
 # Written in AlphaMinds' own words. Do NOT paste AQR report text into this file
 # (AQR narrative is proprietary). Placeholders: {name}, {they}, {them}, {their}.
 # Every entry is a default: the coach can edit any line in the draft before publishing.
 # Lives in backend/ so it ships in the Docker image; the app reads it from settings.MTQ_CONTENT_LIBRARY.
 
 meta:
-  version: "0.1-draft"
+  version: "0.2-draft"
   status: "pending SME review"
   scale: "STEN 1-10 (whole numbers)"
 
@@ -22,7 +23,12 @@ rules:
   max_strengths: 5
   max_development: 3
   min_strengths: 3          # if fewer qualify -> relative strengths (top 3) with qualifier
+  relative_strength_floor: 5      # relative strengths come ONLY from factors scoring this or more, never lower
   relative_strength_qualifier: "in stable, routine conditions"
+  low_challenge_reframe_max: 4    # if there are still fewer than min_strengths and the Challenge C score is this or less,
+                                  # add the low_reframe card (risk_orientation.low_reframe); the qualifier applies to it too
+  cycle_factors: 2                # the neurological cycle combines the top N development factors
+  cycle_items_per_box: 2          # at most this many items per box, no duplicates
   development_fill_from_5: true   # if fewer than 3 dev areas, add 5s with "under pressure"
   pressure_qualifier: "under pressure"
   guard: "a factor can never be both a strength and a development area"
@@ -178,7 +184,9 @@ factors:
         - "Practise calculated risks in training"
         - "Reframe pressure as a chance to compete"
         - "Add variety and new challenges to sessions"
-    low_reframe: "Prefers structure and predictability"   # used when Challenge is low
+    low_reframe:                    # a strength card added when Challenge is low (see rules.low_challenge_reframe_max)
+      title: "Prefers Structure and Predictability"
+      line: "Performs best with clear plans, roles and routines."
 
   learning_orientation:
     label: "Learning Orientation"
