@@ -321,3 +321,19 @@ class MetricChangeLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+from .models import MTQAssessment  # noqa: E402
+
+
+@admin.register(MTQAssessment)
+class MTQAssessmentAdmin(admin.ModelAdmin):
+    """MTQPlus assessments. Created from the staff upload page (the reports are read there); shown here for reference."""
+
+    list_display = ("athlete", "completed_on", "assessor_user", "assessor_name", "assessor_licence", "is_active")
+    search_fields = ("athlete__full_name", "assessor_name")
+    readonly_fields = ("athlete", "completed_on", "scores", "created_by", "created_at", "updated_at")
+    autocomplete_fields = ("assessor_user",) if False else ()
+
+    def has_add_permission(self, request):
+        return False

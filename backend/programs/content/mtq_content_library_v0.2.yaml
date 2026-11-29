@@ -1,11 +1,13 @@
 # AlphaMinds MTQPlus Summary - Content Library
-# Version: 0.1 (DRAFT for SME review) - 29 Nov 2026
+# Version: 0.2 (DRAFT for SME review) - 30 Nov 2026
+# v0.2: relative strengths only from factors scoring 5 or more; low-Challenge reframe card; cycle from the top 2 development factors.
 # Written in AlphaMinds' own words. Do NOT paste AQR report text into this file
 # (AQR narrative is proprietary). Placeholders: {name}, {they}, {them}, {their}.
 # Every entry is a default: the coach can edit any line in the draft before publishing.
+# Lives in backend/ so it ships in the Docker image; the app reads it from settings.MTQ_CONTENT_LIBRARY.
 
 meta:
-  version: "0.1-draft"
+  version: "0.2-draft"
   status: "pending SME review"
   scale: "STEN 1-10 (whole numbers)"
 
@@ -21,7 +23,12 @@ rules:
   max_strengths: 5
   max_development: 3
   min_strengths: 3          # if fewer qualify -> relative strengths (top 3) with qualifier
+  relative_strength_floor: 5      # relative strengths come ONLY from factors scoring this or more, never lower
   relative_strength_qualifier: "in stable, routine conditions"
+  low_challenge_reframe_max: 4    # if there are still fewer than min_strengths and the Challenge C score is this or less,
+                                  # add the low_reframe card (risk_orientation.low_reframe); the qualifier applies to it too
+  cycle_factors: 2                # the neurological cycle combines the top N development factors
+  cycle_items_per_box: 2          # at most this many items per box, no duplicates
   development_fill_from_5: true   # if fewer than 3 dev areas, add 5s with "under pressure"
   pressure_qualifier: "under pressure"
   guard: "a factor can never be both a strength and a development area"
@@ -177,7 +184,9 @@ factors:
         - "Practise calculated risks in training"
         - "Reframe pressure as a chance to compete"
         - "Add variety and new challenges to sessions"
-    low_reframe: "Prefers structure and predictability"   # used when Challenge is low
+    low_reframe:                    # a strength card added when Challenge is low (see rules.low_challenge_reframe_max)
+      title: "Prefers Structure and Predictability"
+      line: "Performs best with clear plans, roles and routines."
 
   learning_orientation:
     label: "Learning Orientation"
@@ -251,3 +260,29 @@ fixed_text:
   cycle_centre: "Awareness gives you a choice: Pause - Reset - Perform"
   action_framework: ["Notice: recognise triggers early", "Choose: pick a helpful response", "Reinforce: build positive habits"]
   footer_note: "Interpret alongside coach observations and sporting performance. Not a diagnosis or a measure of ability."
+  # Licensed-use disclaimer printed in the footer of every generated summary (decision D-024).
+  # Placeholders: {assessor_name}, {licence_number}. Edit here; no code change needed.
+  partner_disclaimer: "This summary is prepared by AlphaMinds based on the athlete's MTQPlus assessment report from AQR International, administered by a licensed assessor ({assessor_name}, licence {licence_number}). MTQPlus and the AQR logo are trademarks of AQR International, used under licence. Scores come from a self-report questionnaire and are a snapshot in time. Interpret with your coach. This is not a diagnosis or a measure of ability."
+
+# Importing an existing assessor / SME summary (.docx or text PDF): which headings go where, and which words tie a
+# paragraph to one of the 8 factors. Edit freely; no code change needed. Scores are NEVER read from an imported summary.
+import:
+  sections:                 # a heading containing any of these phrases (whole words, checked in this order) goes to that field
+    coach_note: ["coach's insight", "coach’s insight", "coachs insight", "coach insight"]
+    focus_actions: ["mental training", "training focus", "training priorities", "priorities", "priority", "focus areas"]
+    development: ["development opportunities", "development opportunity", "growth edges", "growth edge", "areas to focus",
+                  "areas for focus", "development areas", "development area", "growth areas", "growth area",
+                  "areas for development", "areas of development"]
+    strengths: ["strengths", "strength"]
+    overall: ["profile", "overview", "=summary"]   # "=" = the whole heading must equal it (a document title often ends with "Summary")
+  sub_labels: ["on the field", "performance impact", "impact", "in practice", "athlete lens"]   # a line starting with these continues the previous item
+  max_overall_sentences: 3
+  factor_keywords:
+    emotional_control: ["emotional control", "emotion", "calm", "composed", "composure", "anxiety", "anxious", "nerves", "stress", "pressure", "frustrat", "worry"]
+    life_control: ["life control", "in control", "control over", "situational control", "sense of control", "personal control", "controllable", "uncontrollable", "energy management", "energy on", "influence outcomes", "overwhelm"]
+    goal_orientation: ["goal", "milestone", "smart goals", "sets clear", "direction"]
+    achievement_orientation: ["achievement", "hard-working", "hard working", "persist", "follow-through", "follow through", "effort", "commit", "dependable", "determination"]
+    risk_orientation: ["risk", "challenge", "new things", "opportunit", "uncertain", "adventur", "bold", "comfort zone"]
+    learning_orientation: ["learning", "learn", "setback", "feedback", "growth mindset", "curious", "mistakes"]
+    confidence_in_abilities: ["confidence in abilit", "confidence", "self-belief", "self belief", "self-doubt", "self doubt", "self-critical", "underestimate", "own ability", "believes in", "self-confidence", "self confidence", "belief in"]
+    interpersonal_confidence: ["interpersonal", "team", "assertive", "speak up", "others", "social", "engage", "group", "criticism", "communicat"]

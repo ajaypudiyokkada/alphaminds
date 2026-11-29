@@ -1,0 +1,6 @@
+#!/bin/sh
+# Blocks real athlete data (AQR reports, backup/ files). Enable once per clone:  git config core.hooksPath .githooks
+root="$(git rev-parse --show-toplevel)"
+if command -v python3 >/dev/null 2>&1; then py=python3; elif command -v python >/dev/null 2>&1; then py=python; else
+  echo "pre-commit: python not found, cannot check for private files" >&2; exit 1; fi
+exec "$py" "$root/scripts/check_private_files.py"

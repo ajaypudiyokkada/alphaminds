@@ -149,6 +149,26 @@
       </div>
 
       <div class="space-y-6">
+        {% if mtq_summaries %}
+        <div class="rounded-3xl border border-am-border bg-am-surface p-6">
+          <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Mental Toughness</div>
+          <h2 class="mt-2 text-2xl font-semibold text-white">Your Summary</h2>
+          <div class="mt-5 space-y-3">
+            {% for s in mtq_summaries %}
+              <div class="rounded-2xl border border-am-border bg-am-alt/70 p-4">
+                <div class="text-sm text-zinc-400">{% if s.content.header.assessed_on %}Assessed {{ s.content.header.assessed_on }}{% else %}Cycle {{ s.cycle.cycle_number }}{% endif %}</div>
+                <div class="mt-1 text-lg font-semibold text-white">Mental Toughness Summary</div>
+                <div class="mt-3 flex flex-wrap gap-3">
+                  <a href="{% url 'summary_view' s.id %}" class="rounded-full border border-am-cyan/40 px-4 py-1.5 text-sm text-am-cyan hover:bg-am-cyan/10">View</a>
+                  <a href="{% url 'summary_pdf' s.id %}" class="rounded-full border border-am-border px-4 py-1.5 text-sm text-zinc-200 hover:border-am-cyan/40">Download PDF</a>
+                  {% if s.dev_report %}<a href="{% url 'report_download' s.dev_report.id %}" class="rounded-full border border-am-border px-4 py-1.5 text-sm text-zinc-200 hover:border-am-cyan/40">My MTQ Development Report</a>{% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
         <div class="rounded-3xl border border-am-border bg-am-surface p-6">
           <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Recent Sessions</div>
           <h2 class="mt-2 text-2xl font-semibold text-white">Latest Assessments</h2>

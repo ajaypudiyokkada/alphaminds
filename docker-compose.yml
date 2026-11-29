@@ -33,6 +33,7 @@ services:
       DB_HOST: db
       DB_PORT: "5432"
       PRIVATE_MEDIA_ROOT: /app/private_media   # MTQ reports; never served by URL
+    shm_size: "512m"   # headless Chromium (MTQ summary PDF) needs more than the 64 MB default /dev/shm
     volumes:
       - private_media:/app/private_media
     depends_on:

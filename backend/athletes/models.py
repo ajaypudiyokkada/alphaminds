@@ -277,6 +277,22 @@ class AthleteCenter(TimeStampedActiveModel):
         return f"{self.athlete} - {self.center}"
 
 
+class MentorAssignment(TimeStampedActiveModel):
+    """A mentor (user in the Mentor group) assigned to an athlete: may view that athlete's MTQ reports and summaries.
+    Mentors cannot edit anything and have no admin access."""
+
+    mentor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mentor_assignments")
+    athlete = models.ForeignKey("athletes.Athlete", on_delete=models.CASCADE, related_name="mentor_assignments")
+
+    class Meta:
+        db_table = "athlete_mentor_assignment"
+        ordering = ["athlete__full_name", "mentor__username"]
+        constraints = [models.UniqueConstraint(fields=["mentor", "athlete"], name="mentor_assignment_unique")]
+
+    def __str__(self):
+        return f"{self.mentor} mentors {self.athlete}"
+
+
 class ParticipationFormat(models.TextChoices):
     CONVENTIONAL = "conventional", "Conventional"
     WALK_IN = "walk_in", "Walk-in"

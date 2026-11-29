@@ -165,11 +165,74 @@ prints the structure as stored.
   Intermediate are **draft, pending SME** (`ProgramTemplate.review_status`, shown in the admin). They are never
   shown to athletes as official.
 
+## 7b. The MTQ athlete summary (rendering and PDF)
+
+`programs/services/mtq_summary.py` turns the 13 captured STEN scores into the summary: rules from the repository
+(section 3.9) and wording from the content library `backend/programs/content/mtq_content_library_v0.2.yaml`
+(`settings.MTQ_CONTENT_LIBRARY`; it moved here from `docs/` so it ships in the Docker image). The result is stored on
+`AthleteSummary.content` (editable) with the score snapshot in `AthleteSummary.scores`. The wheel is generated as SVG in
+Python (no chart library); icons are inline Lucide SVGs. The template is `templates/mtq/summary.html`, every dynamic
+area carries a `data-slot`. The header logo and the MTQPlus / AQR logos (`core/static/branding/partners/`) are embedded
+as base64; if a partner logo is missing, its text name is shown and a warning is logged. The footer disclaimer is
+`fixed_text.partner_disclaimer` (D-024) and needs the assessor's name and `StaffProfile.mtq_licence_number`; a summary
+cannot be approved without them. PDF: `/summaries/<id>/pdf/` renders the same HTML with headless Chromium (Playwright),
+A4 landscape, one page. Athletes see approved summaries only (portal card, view and PDF); staff of the athlete's centre
+and superusers can preview drafts (marked "Draft · not approved").
+
+On screen the summary is responsive (one template, two modes): phone single column in the order header, wheel and overall,
+what this means, strengths, areas to focus, cycle (four stacked cards), inhibitors, triggers, factor list, partner footer;
+tablet two columns; desktop (1280px and up) close to the A4 layout. The print media rules are the fixed A4 landscape layout
+and are what the PDF uses, so "Download PDF" always gives the A4 page. The toolbar (back link, Download PDF) is screen only.
+
+## 7c. MTQ report upload, visibility and summary import
+
+* **Upload** (`/staff/mtq/upload/`, `assessments/services/mtq_reports.py`): up to 3 AQR PDFs; the **Development report is
+  required**, Assessor and Coaching are optional and can be added later to the same assessment. The report type comes from
+  the header text; the 13 scores are read from the Summary page (vector markers) and must be identical across every uploaded
+  report. Duplicates, non-AQR files and a name that differs from the athlete are rejected. The assessor is an in-house licensed
+  assessor (licence on the staff profile) or an external one (name, organisation, licence); it is stored on the `MTQAssessment`
+  and printed on the summary. The scores are also written as ordinary assessment values (5 completed sessions).
+* **Visibility** (`programs/views.py: can_access_report`): the athlete sees only their own Development report; staff of the
+  athlete's centre, assigned mentors and superusers see every uploaded report; other centres get 403, anonymous users go to
+  login. Every download is logged. The athlete portal shows "My MTQ Development Report" beside the approved summary.
+* **Mentor role** (RBAC map in `frontend/portal.py`): group "Mentor" plus `MentorAssignment` rows. A mentor lands on
+  "My mentees" and can view the assigned athletes' reports and summaries. No editing, no admin access, no KPI configuration.
+* **Import an existing summary** (`programs/services/summary_import.py`, the "Import an existing summary" field in the
+  summary editor): .docx or text PDF are parsed by heading (Strengths, Development Opportunities / Growth Edge / Areas to
+  Focus, Key Mental Training Focus Areas / Priorities, Profile / Overview / Summary, Coach's Insight; the phrases are in the
+  content library under `import:`). Text that matches no section goes to the summary's coach notes, nothing is dropped. An
+  image is kept as a reference beside the editor (no OCR). Scores always come from the AQR reports. `AthleteSummary.source`
+  is generated, imported or mixed.
+* **The summary editor is in the staff portal** (`/staff/summaries/<id>/`): generate the draft from the scores, import an
+  existing summary, edit every line (overall line, strengths, areas to focus, inhibitors, triggers, cycle, the four wheel words,
+  coach notes), see the consistency warnings, acknowledge them, save, approve, or set an approved summary back to draft. Staff of
+  the athlete's centre and superusers edit; an assigned mentor sees the same page read-only. The Django admin page for summaries
+  stays as a fallback only. Scores are never editable.
+* **Imports on real files:** headings and item titles are both bold in the SME's documents, so a bold line is a section heading
+  only if it names a section outside any brackets ("Emotional Regulation (Baseline Strength)" is a title; "Competitive Strengths"
+  is a heading), is ALL CAPS, starts with an emoji and has no number, or is larger than the body text. Per item, the title and
+  the first line go on the card; every other line (the pattern, "On the field", "Performance impact", "Athlete lens"), a second
+  copy of a section, and anything before the first heading go to the coach notes. Emoji are removed (the local MySQL columns
+  cannot store them).
+* **Consistency check** (imported and edited drafts): a strength about a factor scoring 4 or less, a development area about a
+  factor scoring 6 or more, or a factor in both lists is flagged. Approval needs the warnings acknowledged (a tick that only
+  holds for the warnings as they stand).
+
+## 7d. Private data
+
+Real athlete reports and the SME's summaries are never committed. `docs/assessment/`, `backend/backup/` (with the samples in
+`backend/backup/mtq_samples/`), `docs/NeuralGym/` and the large zips are in `.gitignore`, and a pre-commit check
+(`scripts/check_private_files.py`, run by `.githooks/pre-commit`) refuses any staged `*mtq-plus*report*.pdf` or file under a
+`backup/` folder. Enable it once per clone: `git config core.hooksPath .githooks`.
+
 ## 8. Decisions
 
 | ID | Decision |
 |---|---|
 | D-019 | Personality assessment by tier: Elite = AQR MTQPlus; Basic and Intermediate = 16-type personality profile (labelled "Personality type profile"). To be added to the repository in its next version. |
+| D-025 | MTQPlus capture requires the Development report; Assessor and Coaching reports are optional. Athletes can access only the Development report; staff, mentors and admins can access all uploaded reports. |
+| D-026 | An existing assessor/SME summary can be imported; scores always come from the AQR reports; imported content is checked against the scores and coach-approved before publishing. |
+| D-024 | Generated summaries carry the MTQPlus and AQR logos in the footer with a licensed-use disclaimer and the assessor's licence details. |
 
 ## 9. Seeds never overwrite admin edits
 

@@ -368,10 +368,11 @@ Header (athlete, sport, date, assessor and licence)	Athlete profile + capture re
 Profile wheel and overall score	13 captured scores
 What this means (overall line)	Overall band template
 Strengths (up to 5)	Rule-selected factors + content library
-Neurological cycle (thoughts, emotions, body, behaviour)	Content library entries of the development factors
+Neurological cycle (thoughts, emotions, body, behaviour)	Content library entries of the top 2 development factors (max 2 per box, no duplicates)
 Areas to focus / Top 3 development areas	Rule-selected factors + content library
 Top 3 inhibitors and key triggers	Content library entries of the development factors
 "I statement" table, intro, Notice → Choose → Reinforce	Fixed text
+Footer (licensed partner block, D-024)	MTQPlus and AQR International logos plus the licensed-use disclaimer naming the assessor and licence number; wording in the content library (fixed_text.partner_disclaimer)
 Every generated summary is a draft: the coach can edit any line and the outer wheel words before approving. Athletes see only approved summaries.
 3.5 Important reporting safeguards
 •	MTQ is self-report based.
@@ -381,6 +382,7 @@ Every generated summary is a draft: the coach can edit any line and the outer wh
 •	Low scores are not automatically deficiencies.
 •	High scores may also create development considerations.
 •	Individual reports should not be disclosed without appropriate authorisation.
+•	Report access (D-025): the athlete can open only their own Development report. Staff of the athlete's centre, mentors assigned to the athlete, and administrators can open every uploaded report. Other centres' staff cannot. Every download is logged (who, when, from where). Mentors can view but not edit, and have no access to KPI configuration.
 •	Sensitive assessment information should be stored and processed securely.
 •	Young-athlete feedback should be age-appropriate and supportive.
 •	MTQ questionnaires and proprietary reporting content require appropriate licensing.
@@ -402,9 +404,9 @@ Basic participants do not undergo a formal assessment as a condition of enrolmen
 Group instructors may still use suitable nonpsychometric learning observations, session reflections and activity feedback.
 The exact tracking method remains to be defined.
 3.8 MTQPlus data capture standard
-•	Input: any one of the three AQR MTQPlus PDF reports. Uploading more than one enables a cross-check; all three always carry identical scores.
-•	Extraction: the 13 scores are read from the page-2 summary. Scores are drawn as vector markers over the 1–10 scale (not text), and can be extracted reliably from the PDF drawing layer. Verified on 10 reports from 5 athletes (Apr–Nov 2026): 13/13 scales extracted in every case, identical across report types, and matching the SME's manually prepared wheels.
-•	Also captured: completion date (becomes the assessment date), report type, assessor (from the AlphaMinds staff record, with licence number), and a name check against the athlete record.
+•	Input (D-025): up to 3 AQR MTQPlus PDFs of the same assessment in one upload. The Development report is REQUIRED; the Assessor and Coaching reports are optional (an external assessor may not share them) and can be added later to the same assessment. Each report's type is detected from its header text; duplicates and non-AQR files are rejected; with no Development report the import is blocked. All three reports always carry identical scores, so any optional report that is uploaded is cross-checked and must match exactly.
+•	Extraction: the 13 scores are read from the Development report's page-2 summary (and, when uploaded, the optional reports' summaries). Scores are drawn as vector markers over the 1–10 scale (not text), and can be extracted reliably from the PDF drawing layer. Verified on 10 reports from 5 athletes (Apr–Nov 2026): 13/13 scales extracted in every case, identical across report types, and matching the SME's manually prepared wheels.
+•	Also captured: completion date (becomes the assessment date), report type, assessor and a name check against the athlete record. The assessor is either an in-house licensed assessor (AlphaMinds staff record, with licence number) or an external assessor (name, organisation, licence number); it is stored on the assessment and printed on the summary (header box and footer disclaimer, D-024).
 •	Validation: every scale must be a whole number 1–10; all 13 must be present; if several reports are uploaded, scores must match exactly; otherwise the upload is rejected for manual review.
 •	Storage: one MTQPlus assessment = one assessment session holding 13 values. The PDFs are stored privately and visible only to authorised staff (see 3.5). AQR narrative text is not stored as data.
 •	Manual fallback: staff may type the 13 scores from the summary page if extraction fails.
@@ -412,12 +414,13 @@ The exact tracking method remains to be defined.
 3.9 Summary generation rules (algorithm)
 Bands for every scale: 1–3 Low; 4–5 Developing; 6–7 Solid; 8–10 High.
 1.	Parse and validate the scores (3.8).
-2.	Strengths: factors scoring 6 or more, highest first, up to 5. If fewer than 3 qualify, use the 3 relatively highest factors and add the qualifier "in stable, routine conditions".
+2.	Strengths: factors scoring 6 or more, highest first, up to 5. If fewer than 3 qualify, use the 3 relatively highest factors and add the qualifier "in stable, routine conditions". Relative strengths come only from factors scoring 5 or more, never lower (library rule relative_strength_floor); if that leaves fewer than 3, see step 7.
 3.	Development areas / inhibitors / triggers: factors scoring 4 or less, lowest first, up to 3. If fewer than 3 qualify, add factors scoring 5 with the qualifier "under pressure".
 4.	Guard: a factor can never appear as both a strength and a development area.
 5.	Ties are broken by the fixed factor order of the wheel.
 6.	Overall line: a template chosen by the Overall band, naming the strongest and weakest of the 4 Cs.
-7.	Special case observed in SME practice: a low Challenge profile may also be described positively as "prefers structure and predictability".
+7.	Low Challenge (implemented): if there are still fewer than 3 strengths after steps 2 and 4 and the Challenge C score is 4 or less, add a strength card "Prefers Structure and Predictability" ("Performs best with clear plans, roles and routines.") from the content library's low_reframe, with the same qualifier. It is not tied to a factor, so it is not checked against a score.
+8.	Neurological cycle: combine the items of the top 2 development factors (one from each factor first), at most 2 items per box, no duplicates.
 8.	All wording comes from the AlphaMinds content library (factor × strength/development), never from AQR report text.
 9.	The draft is reviewed and edited by the coach, then approved; only approved summaries are visible to the athlete and exportable.
 Content library: mtq_content_library (v0.1 draft, 29 Nov 2026) — maintained by the SME; status pending review.
@@ -648,6 +651,9 @@ D-020	MTQPlus scores are captured by uploading an AQR report PDF; the 13 STEN sc
 D-021	The athlete MTQ summary is generated in code from the scores using explicit rules and an AlphaMinds content library, then edited and approved by the coach before publishing	Confirmed (user, 29 Nov 2026)
 D-022	Thresholds: strengths are factors scoring 6 or more; development areas are factors scoring 4 or less	Confirmed (user, 29 Nov 2026)
 D-023	Standard summary layout: infographic layout with profile wheel, plus assessor/licence box and "I statement" table; outer wheel words are contextual and editable	Confirmed (user, 29 Nov 2026)
+D-024	Generated summaries carry the MTQPlus and AQR logos in the footer with a licensed-use disclaimer and the assessor's licence details	Confirmed (user, 29 Nov 2026)
+D-025	MTQPlus capture requires the Development report; Assessor and Coaching reports are optional (e.g. external assessors). Athletes can access only the Development report; staff, mentors and admins can access all uploaded reports.	Confirmed (user, 29 Nov 2026)
+D-026	An existing assessor/SME summary can be imported into the template; scores always come from the AQR reports; imported content is checked against the scores and coach-approved before publishing.	Confirmed (user, 29 Nov 2026)
 8.2 Decisions still open
 ID	Question	Status
 O-001	Exact benefits and entitlements of each tier	Open

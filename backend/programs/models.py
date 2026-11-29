@@ -321,15 +321,21 @@ def report_path(instance, filename):
     import uuid
 
     # Random name: the original name is kept in `original_name`, never used on disk.
-    return f"mtq_reports/{instance.cycle.program.athlete_id}/{instance.cycle_id}/{uuid.uuid4().hex}.pdf"
+    where = instance.cycle_id or f"a{instance.mtq_assessment_id}"
+    return f"mtq_reports/{instance.athlete_id}/{where}/{uuid.uuid4().hex}.pdf"
 
 
 class CycleReport(TimeStampedActiveModel):
     """An MTQ report PDF for one cycle. Private: staff of the athlete's centre and superusers only, through
     programs.views.download_report. Athletes never see these files."""
 
-    cycle = models.ForeignKey(ProgramCycle, on_delete=models.CASCADE, related_name="reports")
+    cycle = models.ForeignKey(ProgramCycle, on_delete=models.CASCADE, related_name="reports", null=True, blank=True)
+    # An uploaded AQR report belongs to the MTQ assessment it came with (see assessments.services.mtq_reports).
+    mtq_assessment = models.ForeignKey(
+        "assessments.MTQAssessment", on_delete=models.CASCADE, related_name="reports", null=True, blank=True,
+    )
     report_type = models.CharField(max_length=20, choices=ReportTypeChoices.choices)
+    sha256 = models.CharField(max_length=64, blank=True, db_index=True)
     file = models.FileField(
         upload_to=report_path, storage=private_storage, max_length=255,
         validators=[FileExtensionValidator(["pdf"]), validate_pdf],
@@ -344,11 +350,23 @@ class CycleReport(TimeStampedActiveModel):
         ordering = ["cycle", "report_type", "-created_at"]
 
     @property
+    def athlete_id(self):
+        if self.mtq_assessment_id:
+            return self.mtq_assessment.athlete_id
+        return self.cycle.program.athlete_id if self.cycle_id else None
+
+    @property
     def athlete(self):
-        return self.cycle.program.athlete
+        from athletes.models import Athlete
+
+        return Athlete.objects.get(pk=self.athlete_id)
+
+    def clean(self):
+        if not self.cycle_id and not self.mtq_assessment_id:
+            raise ValidationError("A report belongs to a cycle or to an MTQ assessment.")
 
     def __str__(self):
-        return f"{self.get_report_type_display()} / {self.cycle}"
+        return f"{self.get_report_type_display()} / {self.mtq_assessment or self.cycle}"
 
 
 class ReportDownloadLog(models.Model):
@@ -371,6 +389,20 @@ class AthleteSummaryQuerySet(models.QuerySet):
         return self.filter(status=SummaryStatusChoices.APPROVED, is_active=True)
 
 
+class SummarySourceChoices(models.TextChoices):
+    GENERATED = "generated", "Generated from the scores"
+    IMPORTED = "imported", "Imported from an existing summary"
+    MIXED = "mixed", "Mixed (imported and generated)"
+
+
+def reference_path(instance, filename):
+    import os
+    import uuid
+
+    ext = os.path.splitext(filename)[1].lower()[:6]
+    return f"summary_references/{instance.cycle_id}/{uuid.uuid4().hex}{ext}"
+
+
 class AthleteSummary(TimeStampedActiveModel):
     cycle = models.OneToOneField(ProgramCycle, on_delete=models.CASCADE, related_name="summary")
     strengths = models.TextField(blank=True)
@@ -390,6 +422,28 @@ class AthleteSummary(TimeStampedActiveModel):
     action_reinforce = models.TextField("Reinforce", blank=True)
     status = models.CharField(max_length=10, choices=SummaryStatusChoices.choices, default=SummaryStatusChoices.DRAFT,
                               db_index=True)
+    # MTQPlus summary (generated from the 13 captured scores, edited by the coach, then approved)
+    scores = models.JSONField(default=dict, blank=True, help_text="Snapshot of the 13 STEN scores used to generate it.")
+    content = models.JSONField(default=dict, blank=True,
+                               help_text="The generated, editable wording. Edit any line before approving.")
+    mtq_assessment = models.ForeignKey(
+        "assessments.MTQAssessment", on_delete=models.SET_NULL, null=True, blank=True, related_name="summaries",
+        help_text="The MTQPlus assessment whose scores this summary uses (its assessor is printed on the summary).",
+    )
+    assessor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="Only used when there is no MTQ assessment; otherwise the assessment's assessor is printed.",
+    )
+    source = models.CharField(max_length=10, choices=SummarySourceChoices.choices, default=SummarySourceChoices.GENERATED)
+    coach_notes = models.TextField(
+        blank=True, help_text="Internal. Imported text that did not match a section lands here, nothing is dropped.")
+    reference_file = models.FileField(
+        upload_to=reference_path, storage=private_storage, max_length=255, null=True, blank=True,
+        help_text="The imported document (or an image of an existing summary) kept for reference. Staff only.",
+    )
+    reference_name = models.CharField(max_length=255, blank=True)
+    warnings_ack_hash = models.CharField(
+        max_length=64, blank=True, help_text="Set when the coach acknowledged the consistency warnings as they stand.")
     approved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
     )

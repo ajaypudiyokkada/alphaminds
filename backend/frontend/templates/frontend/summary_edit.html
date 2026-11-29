@@ -1,0 +1,144 @@
+{% extends "portal/base.html" %}
+
+{% block title %}Mental Toughness Summary | {{ athlete.full_name }} | AlphaMinds{% endblock %}
+{% block page_title %}Mental Toughness Summary{% endblock %}
+{% block breadcrumbs %}<span>{{ athlete.full_name }}</span><span aria-hidden="true">/</span><span>Summary</span>{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-am-bg text-white">
+  <div class="mx-auto max-w-7xl px-4 py-6">
+
+    <div class="rounded-3xl border border-am-border bg-am-surface p-6">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Mental Toughness Summary</div>
+          <h1 class="mt-2 text-3xl font-semibold">{{ athlete.full_name }}</h1>
+          <div class="mt-2 text-sm text-zinc-400">
+            {% if s.is_approved %}<span class="rounded-full border border-emerald-500/40 px-3 py-1 text-emerald-300">Approved</span>{% else %}<span class="rounded-full border border-amber-500/40 px-3 py-1 text-amber-300">Draft</span>{% endif %}
+            · source: {{ s.get_source_display }}
+            {% if assessor_name %}· assessor: {{ assessor_name }} (licence {{ assessor_licence|default:"not recorded" }}){% endif %}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          {% if s.content %}
+            <a href="{% url 'summary_view' s.id %}" target="_blank" class="rounded-xl border border-am-border px-4 py-3 text-sm text-zinc-200 hover:bg-am-alt">Preview</a>
+            <a href="{% url 'summary_pdf' s.id %}" class="rounded-xl border border-am-border px-4 py-3 text-sm text-zinc-200 hover:bg-am-alt">Download PDF</a>
+          {% endif %}
+          {% if s.mtq_assessment_id %}<a href="{% url 'frontend:mtq_assessment' s.mtq_assessment_id %}" class="rounded-xl border border-am-border px-4 py-3 text-sm text-zinc-200 hover:bg-am-alt">MTQ assessment</a>{% endif %}
+        </div>
+      </div>
+      {% if not can_edit %}<p class="mt-4 rounded-2xl border border-am-border bg-am-alt/70 px-4 py-3 text-sm text-zinc-300">You can view this summary but not change it.</p>{% endif %}
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-3">
+
+      <!-- LEFT: the editor -->
+      <div class="lg:col-span-2">
+        {% if s.content %}
+        <form method="post" id="edit-form" class="space-y-5">
+          {% csrf_token %}
+          {% for title, rows in sections %}
+            <section class="rounded-3xl border border-am-border bg-am-surface p-5" aria-labelledby="sec-{{ forloop.counter }}">
+              <h2 id="sec-{{ forloop.counter }}" class="text-xs uppercase tracking-[0.18em] text-am-cyan">{{ title }}</h2>
+              <div class="mt-4 space-y-3">
+                {% for row in rows %}
+                  <div class="grid gap-3 {% if row|length == 3 %}md:grid-cols-[1.2fr_1fr_2fr]{% elif row|length == 2 %}md:grid-cols-2{% endif %}">
+                    {% for f in row %}
+                      <div>
+                        <label for="{{ f.id_for_label }}" class="mb-1 block text-xs text-zinc-400">{{ f.label }}</label>
+                        {{ f }}
+                        {% if f.errors %}<div class="mt-1 text-xs text-red-300">{{ f.errors|join:" " }}</div>{% endif %}
+                      </div>
+                    {% endfor %}
+                  </div>
+                {% endfor %}
+              </div>
+            </section>
+          {% endfor %}
+
+          {% if can_edit and not s.is_approved %}
+            <div class="sticky bottom-0 -mx-1 flex flex-wrap items-center gap-3 rounded-2xl border border-am-border bg-am-bg/95 px-4 py-3 backdrop-blur">
+              <button type="submit" name="action" value="save" class="rounded-xl am-gradient-bg px-5 py-3 text-sm font-semibold text-white">Save</button>
+              <button type="submit" name="action" value="approve" class="rounded-xl border border-emerald-500/50 px-5 py-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/10">Save and approve</button>
+              <span class="text-xs text-zinc-500">Scores are fixed: they come from the AQR report and cannot be edited here.</span>
+            </div>
+            <input type="hidden" name="warnings_hash" value="{{ warnings_hash }}">
+          {% endif %}
+        </form>
+        {% else %}
+          <div class="rounded-3xl border border-dashed border-am-border bg-am-surface p-8 text-zinc-400">
+            Nothing here yet. {% if can_edit %}Generate the draft from the MTQPlus scores, or import an existing summary, using the panel on the right.{% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- RIGHT: actions, checks, reference -->
+      <aside class="space-y-5 lg:sticky lg:top-24 lg:self-start" aria-label="Actions and checks">
+
+        {% if s.content %}
+        <section class="rounded-3xl border border-am-border bg-am-surface p-5" data-slot="checks">
+          <h2 class="text-xs uppercase tracking-[0.18em] text-am-cyan">Check before approving</h2>
+          {% if warnings %}
+            <p class="mt-3 text-sm font-semibold text-amber-300">{{ warnings|length }} warning{{ warnings|length|pluralize }}</p>
+            <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-200">{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+            {% if can_edit and not s.is_approved %}
+              <label class="mt-4 flex items-start gap-3 text-sm text-zinc-300">
+                <input type="checkbox" name="acknowledge" form="edit-form" class="mt-1" {% if acknowledged %}checked{% endif %}>
+                I have reviewed these warnings and want to publish anyway
+              </label>
+            {% elif acknowledged %}<p class="mt-3 text-xs text-zinc-500">Acknowledged.</p>{% endif %}
+          {% else %}
+            <p class="mt-3 text-sm text-emerald-300">No conflicts with the scores.</p>
+          {% endif %}
+          {% if unlinked %}<p class="mt-3 text-xs text-zinc-500">Not linked to a factor (not checked): {{ unlinked|join:", " }}</p>{% endif %}
+          {% if problems and not s.is_approved %}
+            <div class="mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Cannot approve yet: {{ problems|join:"; " }}.</div>
+          {% endif %}
+        </section>
+        {% endif %}
+
+        {% if can_edit %}
+        <section class="rounded-3xl border border-am-border bg-am-surface p-5">
+          <h2 class="text-xs uppercase tracking-[0.18em] text-am-cyan">Generate</h2>
+          <p class="mt-2 text-xs text-zinc-400">Builds the draft from the MTQPlus scores with the content library. It replaces the text above.</p>
+          <form method="post" class="mt-3" {% if s.content %}onsubmit="return confirm('Replace the current text with a fresh draft from the scores?')"{% endif %}>
+            {% csrf_token %}<input type="hidden" name="action" value="generate">
+            <button class="rounded-xl border border-am-border px-4 py-2 text-sm text-zinc-200 hover:bg-am-alt" type="submit" {% if s.is_approved %}disabled{% endif %}>{% if s.content %}Regenerate the draft{% else %}Generate the draft{% endif %}</button>
+          </form>
+        </section>
+
+        <section class="rounded-3xl border border-am-border bg-am-surface p-5">
+          <h2 class="text-xs uppercase tracking-[0.18em] text-am-cyan">Import an existing summary</h2>
+          <p class="mt-2 text-xs text-zinc-400">A Word file (.docx), a text PDF, or an image. Sections are matched by their headings; anything that does not fit goes to the coach notes. Scores always come from the AQR reports.</p>
+          <form method="post" enctype="multipart/form-data" class="mt-3 space-y-3">
+            {% csrf_token %}<input type="hidden" name="action" value="import">
+            <input type="file" name="import_file" accept=".docx,.pdf,.png,.jpg,.jpeg,image/png,image/jpeg,application/pdf" aria-label="File to import" class="w-full rounded-xl border border-am-border bg-am-alt px-3 py-2 text-sm text-[#e0e1ec]" {% if s.is_approved %}disabled{% endif %}>
+            <button class="rounded-xl border border-am-border px-4 py-2 text-sm text-zinc-200 hover:bg-am-alt" type="submit" {% if s.is_approved %}disabled{% endif %}>Import</button>
+          </form>
+        </section>
+        {% endif %}
+
+        {% if s.reference_file %}
+        <section class="rounded-3xl border border-am-border bg-am-surface p-5" data-slot="reference">
+          <h2 class="text-xs uppercase tracking-[0.18em] text-am-cyan">Reference (staff only)</h2>
+          {% if reference_is_image %}
+            <a href="{% url 'summary_reference' s.id %}" target="_blank"><img src="{% url 'summary_reference' s.id %}" alt="Reference summary: {{ s.reference_name }}" class="mt-3 w-full rounded-xl border border-am-border"></a>
+          {% else %}
+            <a class="mt-3 inline-block text-sm text-am-cyan" href="{% url 'summary_reference' s.id %}">{{ s.reference_name }} (the imported file)</a>
+          {% endif %}
+        </section>
+        {% endif %}
+
+        {% if can_edit and s.is_approved %}
+        <section class="rounded-3xl border border-am-border bg-am-surface p-5">
+          <h2 class="text-xs uppercase tracking-[0.18em] text-am-cyan">Approved</h2>
+          <p class="mt-2 text-xs text-zinc-400">The athlete can see this summary. To change it, set it back to draft first (it disappears from the athlete's page until you approve it again).</p>
+          <form method="post" class="mt-3">{% csrf_token %}<input type="hidden" name="action" value="unapprove">
+            <button class="rounded-xl border border-amber-500/50 px-4 py-2 text-sm text-amber-300 hover:bg-amber-500/10" type="submit">Back to draft</button></form>
+        </section>
+        {% endif %}
+      </aside>
+    </div>
+  </div>
+</div>
+{% endblock %}

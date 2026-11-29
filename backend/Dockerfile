@@ -11,6 +11,10 @@ COPY requirements.txt .
 RUN grep -v '^mysqlclient' requirements.txt > requirements.docker.txt \
     && pip install --no-cache-dir -r requirements.docker.txt
 
+# PDF export of the MTQ summary uses headless Chromium (Playwright). Browsers live outside /root so any user can run them.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN playwright install --with-deps chromium
+
 COPY . .
 
 # collectstatic imports settings, which needs every env var that has no default.

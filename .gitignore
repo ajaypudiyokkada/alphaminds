@@ -32,3 +32,10 @@ backend/*key*
 # private uploads (MTQ reports)
 private_media/
 backend/private_media/
+
+# private data: real athlete reports, SME summaries and generated samples. NEVER commit (also blocked by .githooks/pre-commit)
+docs/assessment/
+backend/backup/
+docs/NeuralGym/
+docs/NeuralGym.zip
+neurogym.zip
