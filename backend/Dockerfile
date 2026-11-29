@@ -17,7 +17,9 @@ RUN grep -v '^mysqlclient' requirements.txt > requirements.docker.txt \
 # Playwright's own node driver needs libatomic1, which the slim image does not have, and it needs ca-certificates to
 # download Chromium. Install them BEFORE `playwright install`; --with-deps then adds Chromium's own libraries and fonts.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN apt-get update     && apt-get install -y --no-install-recommends libatomic1 ca-certificates     && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 RUN playwright install --with-deps chromium
 
 COPY . .
