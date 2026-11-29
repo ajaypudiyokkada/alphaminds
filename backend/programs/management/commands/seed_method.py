@@ -26,6 +26,9 @@ class Command(BaseCommand):
         if not opts["report"]:
             self.stdout.write(f"KPIs:     {seed_kpis(apps) or 'nothing to do (no KPI data loaded yet)'}")
             self.stdout.write(f"Programs: {seed_programs(apps) or 'nothing to do (no KPI data loaded yet)'}")
+            from assessments.services.mtq_merge import merge_split_sessions
+
+            self.stdout.write(f"MTQ sessions: {merge_split_sessions(apps)}")
         report = classification_report(apps)
         self.stdout.write("\nPillar | assessment | training | application | counting in score")
         for pillar, c in report["table"].items():

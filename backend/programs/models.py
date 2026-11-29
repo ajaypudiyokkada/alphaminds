@@ -388,6 +388,10 @@ class AthleteSummaryQuerySet(models.QuerySet):
         """The only rows an athlete may see: approved ones."""
         return self.filter(status=SummaryStatusChoices.APPROVED, is_active=True)
 
+    def for_athlete(self, athlete):
+        """Summaries of this athlete: through the MTQ assessment they belong to, or the cycle they are linked to."""
+        return self.filter(models.Q(mtq_assessment__athlete=athlete) | models.Q(cycle__program__athlete=athlete)).distinct()
+
 
 class SummarySourceChoices(models.TextChoices):
     GENERATED = "generated", "Generated from the scores"
@@ -400,11 +404,13 @@ def reference_path(instance, filename):
     import uuid
 
     ext = os.path.splitext(filename)[1].lower()[:6]
-    return f"summary_references/{instance.cycle_id}/{uuid.uuid4().hex}{ext}"
+    return f"summary_references/{instance.athlete_id or 'x'}/{uuid.uuid4().hex}{ext}"
 
 
 class AthleteSummary(TimeStampedActiveModel):
-    cycle = models.OneToOneField(ProgramCycle, on_delete=models.CASCADE, related_name="summary")
+    # The summary belongs to the MTQ assessment (below). It is linked to the Elite cycle once there is one, so a draft never
+    # needs a programme; approving it does (see summary_workflow.approval_problems).
+    cycle = models.OneToOneField(ProgramCycle, null=True, blank=True, on_delete=models.SET_NULL, related_name="summary")
     strengths = models.TextField(blank=True)
     # Response cycle: thoughts -> emotions -> physical -> behaviour
     response_thoughts = models.TextField(blank=True)
@@ -456,6 +462,17 @@ class AthleteSummary(TimeStampedActiveModel):
         verbose_name_plural = "athlete summaries"
 
     @property
+    def athlete(self):
+        if self.mtq_assessment_id:
+            return self.mtq_assessment.athlete
+        return self.cycle.program.athlete if self.cycle_id else None
+
+    @property
+    def athlete_id(self):
+        a = self.athlete
+        return a.pk if a else None
+
+    @property
     def growth_inhibitors(self):
         return [x for x in (self.growth_inhibitor_1, self.growth_inhibitor_2, self.growth_inhibitor_3) if x]
 
@@ -464,7 +481,7 @@ class AthleteSummary(TimeStampedActiveModel):
         return self.status == SummaryStatusChoices.APPROVED
 
     def __str__(self):
-        return f"Summary / {self.cycle} ({self.get_status_display()})"
+        return f"Summary / {self.athlete} ({self.get_status_display()})"
 
 
 class CycleReview(TimeStampedActiveModel):

@@ -72,9 +72,10 @@ def _summary_for(user, summary_id):
     """The summary if this user may see it: the athlete (approved only; anything else is a 404, so a draft's
     existence is not revealed), or staff of the athlete's centre / superusers (drafts included, as a preview)."""
     summary = get_object_or_404(
-        AthleteSummary.objects.select_related("cycle__program__athlete", "assessor"), pk=summary_id, is_active=True,
+        AthleteSummary.objects.select_related("mtq_assessment__athlete", "cycle__program__athlete", "assessor"),
+        pk=summary_id, is_active=True,
     )
-    athlete = summary.cycle.program.athlete
+    athlete = summary.athlete
     own = athlete.user_id == user.pk
     if own and summary.is_approved:
         return summary
@@ -92,7 +93,7 @@ def summary_view(request, summary_id):
     summary = _summary_for(request.user, summary_id)
     if not summary.content:
         raise Http404("This summary has not been generated yet.")
-    athlete = summary.cycle.program.athlete
+    athlete = summary.athlete
     if athlete.user_id == request.user.pk and summary.is_approved:
         back = ("/athlete/home/", "My dashboard")
     elif is_assigned_mentor(request.user, athlete.pk) and not request.user.is_superuser and not hasattr(request.user, "staff_profile"):
@@ -113,7 +114,7 @@ def summary_pdf(request, summary_id):
     if not summary.content:
         raise Http404("This summary has not been generated yet.")
     pdf = mtq_summary.render_pdf(mtq_summary.render_html(summary))
-    name = "".join(ch if ch.isalnum() else "-" for ch in summary.cycle.program.athlete.full_name).strip("-")
+    name = "".join(ch if ch.isalnum() else "-" for ch in summary.athlete.full_name).strip("-")
     suffix = "" if summary.is_approved else "-DRAFT"
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="Mental-Toughness-Summary-{name}{suffix}.pdf"'
@@ -124,8 +125,9 @@ def summary_pdf(request, summary_id):
 @login_required
 def summary_reference(request, summary_id):
     """The imported document / image kept for reference. Staff, mentors and superusers only: never the athlete."""
-    summary = get_object_or_404(AthleteSummary.objects.select_related("cycle__program__athlete"), pk=summary_id, is_active=True)
-    athlete = summary.cycle.program.athlete
+    summary = get_object_or_404(AthleteSummary.objects.select_related("mtq_assessment__athlete", "cycle__program__athlete"),
+                                pk=summary_id, is_active=True)
+    athlete = summary.athlete
     if athlete.user_id == request.user.pk or not can_access_athlete(request.user, athlete.pk):
         raise PermissionDenied
     if not summary.reference_file:

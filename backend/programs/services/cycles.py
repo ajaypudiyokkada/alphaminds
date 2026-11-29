@@ -184,6 +184,26 @@ def stage_problems(cycle, target):
 
 # ── Actions ──────────────────────────────────────────────────────────────────
 
+def attach_session_to_cycle(session, cycle):
+    """Count a completed assessment session in the cycle: link it to an 'assess' visit while the cycle is assessing, or a
+    'reassess' visit while it is re-assessing (the visit is created for that day if there is none). Other stages: not linked.
+    This is how an MTQPlus import satisfies the baseline checklist."""
+    from django.db.models import Max
+
+    phase = {Stage.ASSESSING: Phase.ASSESS, Stage.REASSESSING: Phase.REASSESS}.get(cycle.stage)
+    if phase is None or session.program_session_id:
+        return session.program_session
+    day = timezone.localtime(session.assessed_on).date()
+    visit = ProgramSession.objects.filter(cycle=cycle, phase=phase, scheduled_date=day, is_active=True).first()
+    if visit is None:
+        n = (cycle.sessions.aggregate(m=Max("session_number"))["m"] or 0) + 1
+        visit = ProgramSession.objects.create(cycle=cycle, session_number=n, phase=phase, scheduled_date=day,
+                                              status=ProgramSessionStatusChoices.COMPLETED)
+    session.program_session = visit
+    session.save(update_fields=["program_session", "updated_at"])
+    return visit
+
+
 def start_first_cycle(program, start_date=None):
     """Cycle 1 starts at assessing. Safe to call twice."""
     cycle = program.cycles.order_by("cycle_number").first()

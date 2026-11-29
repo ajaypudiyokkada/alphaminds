@@ -318,6 +318,46 @@ MTQ_FACTOR_NAMES = {  # code suffix -> official factor name
 MTQ_CS = ["control", "commitment", "challenge", "confidence"]
 
 
+MTQPLUS_CODE = MTQ_PREFIX + "-mtqplus"  # the ONE protocol of an MTQPlus assessment (all 13 values)
+MTQ_OLD_PROTOCOLS = [f"{MTQ_PREFIX}-{x}" for x in ("overall", "control", "commitment", "challenge", "confidence")]
+MTQ_REPORT_ORDER = [  # the 13 metrics in the order of the AQR Summary page
+    "overall-overall-mental-toughness", "control-c-score", "control-control-self", "control-control-life",
+    "commitment-c-score", "commitment-goal-orientation", "commitment-achievement-orientation",
+    "challenge-c-score", "challenge-risk-orientation", "challenge-learning-orientation",
+    "confidence-c-score", "confidence-confidence-abilities", "confidence-confidence-interpersonal",
+]
+
+
+def consolidate_mtq_protocol(apps):
+    """One protocol "MTQPlus" holds all 13 MTQ metrics (they used to be spread over five per-C protocols, which made an
+    MTQPlus assessment show up as five sessions). Metric codes do not change. The old protocols are kept, inactive, because
+    old sessions still point at them. Safe to repeat."""
+    Framework = apps.get_model("kpis", "KPIFramework")
+    Protocol = apps.get_model("kpis", "KPIProtocol")
+    Metric = apps.get_model("kpis", "MetricDefinition")
+    fw = Framework.objects.filter(name=MTQ_FW).first()
+    if fw is None:
+        return 0
+    proto, _ = Protocol.objects.get_or_create(
+        code=MTQPLUS_CODE,
+        defaults=dict(framework=fw, name="MTQPlus", display_order=0, source_type="import", capture_mode="manual",
+                      description="One MTQPlus assessment: Overall, the 4 Cs and the 8 factors (STEN 1 to 10)."),
+    )
+    old_ids = set(Protocol.objects.filter(code__in=MTQ_OLD_PROTOCOLS).values_list("id", flat=True))
+    moved = 0
+    for i, suffix in enumerate(MTQ_REPORT_ORDER, 1):
+        m = Metric.objects.filter(code=f"{MTQ_PREFIX}-{suffix}").first()
+        if m is not None and m.protocol_id in old_ids:
+            m.protocol, m.display_order = proto, i
+            m.save()
+            moved += 1
+    for p in Protocol.objects.filter(id__in=old_ids, is_active=True):
+        if not p.metrics.exists():
+            p.is_active = False
+            p.save()
+    return moved
+
+
 def seed_mtq(apps):
     """Official MTQPlus names, a score for each of the 4 Cs, and STEN 1-10 on every MTQ metric."""
     Metric = apps.get_model("kpis", "MetricDefinition")
@@ -348,27 +388,31 @@ def seed_mtq(apps):
         seed_set(m, {"units": "STEN", "min_value": Decimal("1"), "max_value": Decimal("10")})
         m.save()
     Value.objects.filter(metric_definition__in=mtq, units="Scale (1-10)").update(units="STEN")
-    return {"renamed": renamed, "c_scores_added": added, "mtq_metrics": mtq.count()}
+    moved = consolidate_mtq_protocol(apps)
+    return {"renamed": renamed, "c_scores_added": added, "mtq_metrics": mtq.count(), "moved_to_mtqplus": moved}
 
 
 def mtq_structure(apps):
-    """The MTQ data as stored: Overall, the 4 Cs (with their factors). For the report."""
+    """The MTQ data as stored: Overall, the 4 Cs (with their factors), and the protocol that holds them. For the report."""
     Metric = apps.get_model("kpis", "MetricDefinition")
-    rows = Metric.objects.filter(protocol__framework__name=MTQ_FW).select_related("protocol")
-    by = defaultdict(list)
-    for m in rows.order_by("display_order", "name"):
-        by[m.protocol.code.rsplit("-", 1)[-1]].append(m)
+    by = {m.code: m for m in Metric.objects.filter(protocol__framework__name=MTQ_FW).select_related("protocol")}
 
-    def fmt(m):
-        return f"{m.name} [{m.units}, {int(m.min_value)}-{int(m.max_value)}]" if m.min_value is not None else m.name
+    def fmt(code):
+        m = by.get(f"{MTQ_PREFIX}-{code}")
+        if m is None:
+            return f"({code}: missing)"
+        rng = f", {int(m.min_value)}-{int(m.max_value)}" if m.min_value is not None else ""
+        return f"{m.name} [{m.units}{rng}]"
 
-    lines = ["MTQPlus"]
-    lines += [f"  Overall Mental Toughness: {', '.join(fmt(m) for m in by['overall'])}"]
-    for c in MTQ_CS:
-        c_score = [m for m in by[c] if m.code.endswith("-c-score")]
-        factors = [m for m in by[c] if not m.code.endswith("-c-score")]
-        lines.append(f"  {c.capitalize()}: {', '.join(fmt(m) for m in c_score)}")
-        lines += [f"      factor {fmt(m)}" for m in factors]
+    proto = {m.protocol.name for m in by.values()}
+    lines = [f"MTQPlus (protocol: {', '.join(sorted(proto))})",
+             f"  Overall Mental Toughness: {fmt('overall-overall-mental-toughness')}"]
+    groups = {"control": ["control-control-self", "control-control-life"], "commitment": ["commitment-goal-orientation", "commitment-achievement-orientation"],
+              "challenge": ["challenge-risk-orientation", "challenge-learning-orientation"],
+              "confidence": ["confidence-confidence-abilities", "confidence-confidence-interpersonal"]}
+    for c, factors in groups.items():
+        lines.append(f"  {c.capitalize()}: {fmt(c + '-c-score')}")
+        lines += [f"      factor {fmt(f)}" for f in factors]
     return lines
 
 

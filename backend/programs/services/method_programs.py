@@ -11,13 +11,8 @@ from core.seeding import norm, seed_set
 # Not listed on purpose: MTQ "Overall" (derived from the sub-scales), SMART Goal (done in goal setting),
 # meditation and eye drills (training), Application ratings (collected during training).
 ELITE_BASELINE_REQUIREMENTS = {
-    # D-019: Elite personality = AQR MTQPlus only (the 4 Cs; Overall is derived from them).
-    "personality-growth": [
-        "identity-purpose-mtq-assessment-commitment",
-        "identity-purpose-mtq-assessment-control",
-        "identity-purpose-mtq-assessment-challenge",
-        "identity-purpose-mtq-assessment-confidence",
-    ],
+    # D-019: Elite personality = AQR MTQPlus only. One protocol holds all 13 scores (Overall, the 4 Cs, the 8 factors).
+    "personality-growth": ["identity-purpose-mtq-assessment-mtqplus"],
     "cognitive-performance": [
         "cognitive-performance-cognitive-vision-visualedge",
         "cognitive-performance-reaction-time-f1-reaction-time-test",
@@ -108,16 +103,36 @@ LEGACY_TEMPLATES = {
 }
 
 
-def _legacy_elite_baseline():
-    """What the first version of the seed wrote (plain lists, with the four Myers-Briggs protocols)."""
-    old = {slug: list(codes) for slug, codes in ELITE_BASELINE_REQUIREMENTS.items()}
-    old["personality-growth"] = old["personality-growth"] + TYPE_PROFILE_PROTOCOLS
-    return old
+# What earlier versions of the seed wrote (so an unedited template can be upgraded, an edited one is left alone):
+# the four per-C MTQ protocols (before the single MTQPlus protocol) and, even earlier, plain lists with Myers-Briggs.
+_OLD_MTQ_4C = [
+    "identity-purpose-mtq-assessment-commitment", "identity-purpose-mtq-assessment-control",
+    "identity-purpose-mtq-assessment-challenge", "identity-purpose-mtq-assessment-confidence",
+]
+
+
+def _legacy_baselines():
+    rest = {slug: list(codes) for slug, codes in ELITE_BASELINE_REQUIREMENTS.items() if slug != "personality-growth"}
+    out = []
+    for personality in (_OLD_MTQ_4C + TYPE_PROFILE_PROTOCOLS, _OLD_MTQ_4C):
+        plain = {"personality-growth": list(personality), **rest}
+        out += [plain, {slug: {"protocols": codes, "optional": False} for slug, codes in plain.items()}]
+    return out
+
+
+def _legacy_reassessments():
+    out = []
+    for base in _legacy_baselines():
+        if isinstance(base["personality-growth"], dict):
+            d = {slug: dict(v) for slug, v in base.items()}
+            d["personality-growth"]["optional"] = True
+            out.append(d)
+    return out
 
 
 LEGACY = {
-    "baseline_requirements": [_legacy_elite_baseline(), {
-        slug: {"protocols": codes, "optional": False} for slug, codes in _legacy_elite_baseline().items()}],
+    "baseline_requirements": _legacy_baselines(),
+    "reassessment_requirements": _legacy_reassessments(),
     "default_cycle_plan": [{k: v for k, v in ELITE_CYCLE_PLAN.items() if k != "status"}],
 }
 

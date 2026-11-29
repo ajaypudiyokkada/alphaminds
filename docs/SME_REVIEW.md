@@ -189,7 +189,7 @@ None.
 
 3. **Weights.** Every counted result has the same weight (1) inside its pillar, and the five pillars are separate scores. Should any test count more (for example the MTQ sub-scales, or reaction time)? Should there be one overall score?
 
-4. **Baseline tests per pillar.** Are the lists in sections 2 to 6 the right minimum for a baseline? In particular: Adaptability & Resilience has only 4 intuition games and Physical Balance; Personality Growth (Elite) now needs only the four MTQ protocols; the three reaction-time tests all count.
+4. **Baseline tests per pillar.** Are the lists in sections 2 to 6 the right minimum for a baseline? In particular: Adaptability & Resilience has only 4 intuition games and Physical Balance; Personality Growth (Elite) now needs only the MTQPlus assessment (one protocol with all 13 scores); the three reaction-time tests all count.
 
 5. **Logic activities (crossword, word search, sudoku, chess, puzzles).** We now store their time, mistakes, hints used, word count and score as numbers. We **assumed minutes** for times (and seconds for the balance hold time). Please confirm the units. The activity **Level** is stored but not counted because we treat it as the difficulty chosen, not a result. Is a higher level a better result? We also do not know what "Completed" (crossword) and "Completion" (puzzles) hold (yes/no, a percentage, a label?), so those stay as text and are not counted.
 

@@ -232,6 +232,19 @@ Never run `docker compose --env-file backend/.env down -v` unless you intend to 
 8. **Check after deploy:** log in as staff, upload a report on an athlete page, create the summary draft, preview it, download
    the PDF (it must be one A4 landscape page).
 
+## MTQPlus consolidation (one session per assessment)
+
+This release merges the split MTQ sessions (Overall / Control / Commitment / Challenge / Confidence) into one MTQPlus session.
+The migrations do it on `migrate` (data only, nothing deleted). To see the effect, run on the server before and after:
+
+```bash
+docker compose --env-file backend/.env exec backend python manage.py list_mtq_sessions --all
+```
+
+After the upgrade each athlete should show ONE active MTQPlus session per assessment day; the merged ones are marked
+`[inactive: merged]` (use `--all` to see them). On a **fresh** server, `seed_method` after `loaddata` does the same.
+If the Elite template's baseline personality requirement was edited in the admin, check it now lists the single "MTQPlus" protocol.
+
 ## Private file storage (MTQ reports)
 
 Uploaded MTQ report PDFs are stored in `PRIVATE_MEDIA_ROOT`, outside static and media, with random file names. No URL
