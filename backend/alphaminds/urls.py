@@ -5,6 +5,7 @@ from django.shortcuts import redirect
 from django.templatetags.static import static
 from django.urls import include, path
 
+from frontend.auth_views import SiteLoginView, SiteLogoutView
 from frontend.sitemaps import sitemaps
 from frontend.views import robots_txt
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -20,6 +21,10 @@ urlpatterns = [
     path("robots.txt", robots_txt, name="robots_txt"),
     path("admin/", admin.site.urls),
     path("", include("frontend.urls")),
+    # our login/logout first; the rest of django.contrib.auth.urls (password reset/change) follows
+    path("accounts/login/", SiteLoginView.as_view(), name="login"),
+    path("login/", SiteLoginView.as_view()),
+    path("accounts/logout/", SiteLogoutView.as_view(), name="logout"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("api/v1/", include("api.urls")),
 ]

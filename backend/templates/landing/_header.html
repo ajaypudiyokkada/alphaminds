@@ -8,7 +8,11 @@
         </picture>
       </a>
 
+      {% if user.is_authenticated %}
+      <a class="btn btn-primary header-login" href="{% url 'frontend:role_router' %}">Dashboard</a>
+      {% else %}
       <a class="btn btn-primary header-login" href="{% url 'login' %}">Login</a>
+      {% endif %}
 
       <button class="menu-toggle" type="button"
         aria-label="Open menu" aria-controls="main-nav"
@@ -20,7 +24,12 @@
         <a href="{{ nav_prefix }}#pillars">Five Pillars</a>
         <a href="{{ nav_prefix }}#programs">Programs</a>
         <a href="{{ nav_prefix }}#about">About</a>
+        {% if user.is_authenticated %}<a class="nav-account" href="{% url 'frontend:role_router' %}">Dashboard</a>{% else %}<a class="nav-account" href="{% url 'login' %}">Login</a>{% endif %}
       </nav>
-      <a class="btn btn-primary header-cta" href="{% url 'frontend:enquire' %}">Enquire Now</a>
     </div>
   </header>
+  {% if messages %}
+  <div class="flash-wrap" role="status">
+    <div class="container">{% for m in messages %}<p class="flash flash--{{ m.tags }}">{{ m }}</p>{% endfor %}</div>
+  </div>
+  {% endif %}
