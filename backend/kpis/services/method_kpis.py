@@ -71,11 +71,46 @@ DERIVED_RE = [
 ]
 # (framework, metric) and (protocol, metric) pairs that are an overall of their sub-scores
 OVERALL_OF_SUBSCORES = {("MTQ Assessment", "overall mental toughness"), ("visualedge", "vision edge")}
-# Meaning or direction cannot be settled from the data alone: not counted until confirmed
+# Pending the subject-matter expert: not counted until confirmed
 UNSURE = {
     ("fastpacedfactcheck", "false count"), ("fastpacedfactcheck", "true count"),
-    ("alternating attention", "total time"),
-    ("mental hiit", "alphapeak"), ("mental hiit", "current level"), ("mental hiit", "total score"),
+}
+# Direction is settled, but the time is probably a setting / task length, so it does not count
+DIRECTION_ONLY = {("alternating attention", "total time"): LOWER}
+
+# Social Connectedness has no tests, so it is scored from the coach's ratings. These two are coach
+# assessments (kind=assessment) even though they sit in the Application framework.
+COACH_SCORED_CODES = {
+    "social-connectedness-application-ratings-coach-rating",
+    "social-connectedness-application-ratings-teamwork",
+}
+
+# Metrics that were stored as text but are numbers. (protocol, metric) -> (new type, direction, counts, units).
+# `new type` None = keep as text (what is stored is unclear). The type only changes when every stored
+# value parses; `counts` only applies once the metric is numeric. Headline values count, settings do not.
+TEXT_NUMERIC_PLAN = {
+    ("chess", "level"): ("integer", HIGHER, False, "Level"),
+    ("chess", "mistakes"): ("integer", LOWER, True, "Count"),
+    ("chess", "total time"): ("decimal", LOWER, True, "Minutes"),
+    ("crossword", "level"): ("integer", HIGHER, False, "Level"),
+    ("crossword", "word count"): ("integer", HIGHER, True, "Count"),
+    ("crossword", "total time"): ("decimal", LOWER, True, "Minutes"),
+    ("crossword", "hints used"): ("integer", LOWER, True, "Count"),
+    ("crossword", "completed"): (None, HIGHER, False, None),
+    ("crossword", "total score"): ("decimal", HIGHER, True, "Score"),
+    ("puzzles", "level"): ("integer", HIGHER, False, "Level"),
+    ("puzzles", "completion"): (None, HIGHER, False, None),
+    ("puzzles", "total time"): ("decimal", LOWER, True, "Minutes"),
+    ("word search", "level"): ("integer", HIGHER, False, "Level"),
+    ("word search", "mistakes"): ("integer", LOWER, True, "Count"),
+    ("word search", "total time"): ("decimal", LOWER, True, "Minutes"),
+    ("sudoko", "level"): ("integer", HIGHER, False, "Level"),
+    ("sudoko", "mistakes"): ("integer", LOWER, True, "Count"),
+    ("sudoko", "total time"): ("decimal", LOWER, True, "Minutes"),
+    ("eyeonball", "level"): ("integer", HIGHER, False, "Level"),
+    ("physical balance", "max time"): ("decimal", HIGHER, True, "Seconds"),  # hold time: longer is better
+    ("emotion awareness level", "leas level"): ("integer", HIGHER, True, "Level"),
+    ("n-back test", "level"): (None, HIGHER, False, None),  # stored values look like "2-Back"
 }
 NUMERIC = {"integer", "decimal"}
 
@@ -99,7 +134,7 @@ def classify(fw, proto, name, dtype):
     if f == "Application":
         return "application", False, None, "application"
     if (n in ("training minutes", "training hours") or f in ("Eye Strengthening", "Meditation")
-            or (p == "mental hiit" and n == "duration") or n == "breathing time"
+            or p == "mental hiit" or n == "breathing time"
             or "practise" in p or "practice" in p):
         return "training", False, None, "training"
     if f in ("Myers-Briggs Type Indicator", "SMART Goal"):
@@ -108,6 +143,13 @@ def classify(fw, proto, name, dtype):
         return "assessment", False, HIGHER, "derived overall"
     if (p, n) in UNSURE:
         return "assessment", False, None, "unsure"
+    if (p, n) in DIRECTION_ONLY:
+        return "assessment", False, DIRECTION_ONLY[(p, n)], "supporting (setting or description)"
+    if (p, n) in TEXT_NUMERIC_PLAN:
+        _, direction, counts, _ = TEXT_NUMERIC_PLAN[(p, n)]
+        if dtype in NUMERIC:
+            return "assessment", counts, direction, "converted"
+        return "assessment", False, direction, "text type"
     if f == "MTQ Assessment":
         if (f, n) in OVERALL_OF_SUBSCORES:
             return "assessment", False, HIGHER, "derived overall"
@@ -138,14 +180,67 @@ def seed_metric_kinds(apps):
     for m in qs:
         fw, proto = m.protocol.framework.name, m.protocol.name
         kind, counts, direction, _ = classify(fw, proto, m.name, m.value_data_type)
+        if m.code in COACH_SCORED_CODES:
+            kind, counts, direction = "assessment", True, HIGHER
         m.metric_kind, m.counts_in_score = kind, counts
         m.score_weight = weight_for(m.importance)
-        if counts and direction:
+        if direction:
             m.interpretation_direction = direction
             m.is_higher_better = direction == HIGHER
         m.save()
         changed += 1
     return changed
+
+
+def _parse_number(text, integer):
+    t = (text or "").strip().replace(",", "")
+    try:
+        return int(t) if integer else Decimal(t)
+    except (ValueError, ArithmeticError):
+        return None
+
+
+def convert_text_numeric(apps):
+    """Turn text-typed numeric metrics into integer/decimal, migrating stored values into numeric_value.
+
+    A metric is converted only when EVERY stored value parses; otherwise it stays text. Returns
+    {"converted": [...], "kept_text": [(label, reason)]}."""
+    Metric = apps.get_model("kpis", "MetricDefinition")
+    Value = apps.get_model("assessments", "AssessmentMetricValue")
+    out = {"converted": [], "kept_text": []}
+    for m in Metric.objects.filter(value_data_type__in=["text", "integer", "decimal"]).select_related(
+            "protocol__framework__domain"):
+        plan = TEXT_NUMERIC_PLAN.get((m.protocol.name.strip().lower(), m.name.strip().lower()))
+        if not plan:
+            continue
+        new_type, _, _, units = plan
+        if m.value_data_type != "text":  # converted on an earlier run: only make sure the units label is right
+            if units and m.units != units:
+                m.units = units
+                m.save()
+            continue
+        label = f"{m.protocol.framework.domain.name} / {m.protocol.name} / {m.name}"
+        if new_type is None:
+            out["kept_text"].append((label, "what is stored is unclear (yes/no, percent or a label)"))
+            continue
+        integer = new_type == "integer"
+        rows = list(Value.objects.filter(metric_definition=m))
+        parsed = [(r, _parse_number(r.text_value, integer)) for r in rows]
+        bad = [r.text_value for r, v in parsed if v is None]
+        if bad:
+            out["kept_text"].append((label, f"stored value(s) {bad[:3]} are not numbers"))
+            continue
+        for r, v in parsed:
+            r.numeric_value, r.text_value, r.value_data_type = v, "", new_type
+            if units:
+                r.units = units
+            r.save()
+        m.value_data_type = new_type
+        if units:
+            m.units = units
+        m.save()
+        out["converted"].append((label, new_type, len(rows)))
+    return out
 
 
 # ── 3. Application metrics (metadata only) ───────────────────────────────────
@@ -206,6 +301,7 @@ def seed_kpis(apps):
         return {}
     out = {"domains_changed": seed_domains(apps)}
     out["application_metrics"] = seed_application_metrics(apps)
+    out["text_converted"] = len(convert_text_numeric(apps)["converted"])  # before classifying: it needs the types
     out["metrics_classified"] = seed_metric_kinds(apps)
     return out
 
@@ -216,7 +312,7 @@ def classification_report(apps):
     """Per pillar kind counts, plus the lists the coach team has to confirm."""
     Metric = apps.get_model("kpis", "MetricDefinition")
     table = defaultdict(Counter)
-    unsure, text_type, changed_dir, to_confirm = [], [], [], []
+    unsure, text_type, converted = [], [], []
     for m in Metric.objects.select_related("protocol__framework__domain").order_by("id"):
         dom = m.protocol.framework.domain
         key = dom.name
@@ -229,4 +325,8 @@ def classification_report(apps):
             unsure.append(label + f"  [stored direction: {m.interpretation_direction or 'blank'}]")
         elif reason == "text type":
             text_type.append(label + f"  [units: {m.units or '-'}]")
-    return {"table": {k: dict(v) for k, v in table.items()}, "unsure": unsure, "text_type": text_type}
+        elif reason == "converted":
+            converted.append(f"{label}  [{m.value_data_type}, {m.units or '-'}, {m.interpretation_direction}, "
+                             f"{'counts' if m.counts_in_score else 'does not count'}]")
+    return {"table": {k: dict(v) for k, v in table.items()}, "unsure": unsure, "text_type": text_type,
+            "converted": converted}

@@ -31,9 +31,12 @@ class Command(BaseCommand):
         for pillar, c in report["table"].items():
             self.stdout.write(f"{pillar} | {c.get('assessment', 0)} | {c.get('training', 0)} | "
                               f"{c.get('application', 0)} | {c.get('counting', 0)}")
-        self.stdout.write(f"\nUnsure (not counted until confirmed): {len(report['unsure'])}")
+        self.stdout.write(f"\nPending the expert (not counted until confirmed): {len(report['unsure'])}")
         for line in report["unsure"]:
             self.stdout.write("  " + line)
-        self.stdout.write(f"\nStored as text, not scorable until the data type is fixed: {len(report['text_type'])}")
+        self.stdout.write(f"\nConverted from text to a number: {len(report['converted'])}")
+        for line in report["converted"]:
+            self.stdout.write("  " + line)
+        self.stdout.write(f"\nStill stored as text (unclear what is stored): {len(report['text_type'])}")
         for line in report["text_type"]:
             self.stdout.write("  " + line)

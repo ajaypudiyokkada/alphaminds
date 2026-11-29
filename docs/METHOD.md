@@ -90,17 +90,28 @@ are built from them and the Excel importer looks them up.
 | `metric_kind` | Meaning | Feeds the score? |
 |---|---|---|
 | `assessment` | A measured result (a time, an accuracy, a span) | Only if `counts_in_score` |
-| `training` | Practice volume or a drill (minutes, hours, meditation sessions, eye drills) | Never |
-| `application` | Coach / athlete ratings of using the skill (1 to 10), counts of community and nature sessions | Never |
+| `training` | Practice volume or a drill (minutes, hours, meditation sessions, eye drills, Mental HIIT) | Never |
+| `application` | Coach / athlete ratings of using the skill (1 to 10), counts of community and nature sessions | Never (see Social Connectedness below) |
 
 **Pillar score (built in Step 2):** 0 to 100 per pillar, from `assessment` metrics with
 `counts_in_score = True` only, each weighted by `score_weight`, with lower-is-better metrics flipped.
-`counts_in_score` is `False` for training and application metrics, for supporting raw values (individual
+`counts_in_score` is `False` for training and application metrics (except the two Social coach ratings above), for supporting raw values (individual
 attempts, settings such as Number of PODs, Variant, Motion Type, Speed Variant), for overall values
 computed from sub-scores (MTQ Overall, Vision Edge), for subjective tests (MBTI) and for anything whose
-direction or data type is unclear. Those are reported by `manage.py seed_method --report`.
+direction or data type is unclear (FastPacedFactCheck True / False Count are pending the expert). Those are
+reported by `manage.py seed_method --report`. The questions for the expert are in `docs/SME_REVIEW.md`.
 `score_weight` defaults to 1 (the `importance` column holds other text in the current data, so it cannot
 supply the weight yet; `low / medium / high / critical` map to 0.5 / 1 / 1.5 / 2 when it is used).
+
+**Social Connectedness** has no tests, so it is scored from the coach's ratings: its **Coach rating** and
+**Teamwork** metrics are kind `assessment` (coach-assessed) with `counts_in_score = True`; its self-rating,
+notes and session counts are not scored. Every pillar can therefore have a score.
+
+**Text values that are numbers.** 19 metrics that were stored as text (activity times, mistakes, hints, scores,
+balance hold time, LEAS level and the game levels) are now integer / decimal, with their stored values moved
+into `numeric_value`. A metric is converted only when every stored value parses. Three stay text because it is
+unclear what they hold: N-Back Level (values like "2-Back"), Crossword Completed and Puzzles Completion.
+Game **Level** metrics have a direction (higher is better) but do not count (treated as a difficulty setting).
 
 **Application metrics** exist for every pillar (an "Application" framework and protocol with Coach rating
 1 to 10, Athlete self-rating 1 to 10 and Notes). Social Connectedness also has Teamwork (coach, 1 to 10),
