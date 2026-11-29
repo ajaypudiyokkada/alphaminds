@@ -11,9 +11,10 @@ from core.choices import (
     ValueDataTypeChoices,
 )
 from core.models import TimeStampedActiveModel
+from core.seeding import PreserveSeedRecord
 
 
-class KPIDomain(TimeStampedActiveModel):
+class KPIDomain(PreserveSeedRecord, TimeStampedActiveModel):
     """A pillar. `code` is the stable internal key (framework/protocol codes are built from it);
     `slug` is the public website slug (core/pillars.py). Filled by the method seed, hence nullable."""
 
@@ -106,7 +107,7 @@ def weight_for_importance(importance):
     return IMPORTANCE_WEIGHTS.get((importance or "").strip().lower(), Decimal("1"))
 
 
-class MetricDefinition(TimeStampedActiveModel):
+class MetricDefinition(PreserveSeedRecord, TimeStampedActiveModel):
     protocol = models.ForeignKey(
         "kpis.KPIProtocol",
         on_delete=models.PROTECT,

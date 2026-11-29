@@ -2,6 +2,7 @@
 
 Does nothing on an empty KPI table, so it cannot collide with a data dump loaded afterwards.
 """
+from core.seeding import norm, seed_set
 
 # The proposed Elite baseline: every protocol a complete baseline needs, per pillar.
 # The number of assessment VISITS is deliberately not fixed anywhere: the baseline is complete when every
@@ -107,6 +108,47 @@ LEGACY_TEMPLATES = {
 }
 
 
+def _legacy_elite_baseline():
+    """What the first version of the seed wrote (plain lists, with the four Myers-Briggs protocols)."""
+    old = {slug: list(codes) for slug, codes in ELITE_BASELINE_REQUIREMENTS.items()}
+    old["personality-growth"] = old["personality-growth"] + TYPE_PROFILE_PROTOCOLS
+    return old
+
+
+LEGACY = {
+    "baseline_requirements": [_legacy_elite_baseline(), {
+        slug: {"protocols": codes, "optional": False} for slug, codes in _legacy_elite_baseline().items()}],
+    "default_cycle_plan": [{k: v for k, v in ELITE_CYCLE_PLAN.items() if k != "status"}],
+}
+
+
+def _fill(template, values, legacy=None):
+    """Write seeded values that were never edited (see core.seeding)."""
+    changed = seed_set(template, values, legacy=legacy)
+    template.save()
+    return changed
+
+
+def _fill_protocols(template, codes, Protocol):
+    """The protocol M2M follows the same rule: filled when empty or still exactly what was seeded."""
+    meta = dict(template.metadata or {})
+    seeded = dict(meta.get("seeded", {}))
+    current = sorted(template.protocols.values_list("code", flat=True))
+    recorded = seeded.get("protocols")
+    if current and recorded is not None and norm(current) != recorded:
+        return False  # edited in the admin
+    template.protocols.set(Protocol.objects.filter(code__in=codes))
+    seeded["protocols"] = norm(sorted(codes_found(Protocol, codes)))
+    meta["seeded"] = seeded
+    template.metadata = meta
+    template.save()
+    return True
+
+
+def codes_found(Protocol, codes):
+    return list(Protocol.objects.filter(code__in=codes).values_list("code", flat=True))
+
+
 def seed_programs(apps):
     Domain = apps.get_model("kpis", "KPIDomain")
     Protocol = apps.get_model("kpis", "KPIProtocol")
@@ -115,7 +157,7 @@ def seed_programs(apps):
         return {}
 
     legacy = 0
-    for t in Template.objects.filter(program_type__in=list(LEGACY_TEMPLATES)):
+    for t in Template.objects.filter(program_type__in=list(LEGACY_TEMPLATES)):  # one-time: matches only old rows
         tier, label = LEGACY_TEMPLATES[t.program_type]
         t.tier, t.program_type, t.is_active = tier, label, False
         t.save()
@@ -125,37 +167,32 @@ def seed_programs(apps):
         tier="elite", name="AlphaMinds Elite Program",
         defaults=dict(duration_weeks=12, sessions_per_week=2),
     )
-    elite.program_type = "12-week cycles"
-    elite.description = (
-        "The Elite athlete program: assess every pillar, set goals, build a personal plan, train week by week, "
-        "then re-assess and start the next cycle."
-    )
-    elite.duration_weeks = ELITE_CYCLE_PLAN["cycle_weeks"]
-    elite.sessions_per_week = ELITE_CYCLE_PLAN["sessions_per_week"]
-    elite.baseline_requirements = elite_requirements()
-    elite.review_status = "draft_pending_sme"
-    elite.reassessment_requirements = elite_reassessment_requirements()
-    elite.default_cycle_plan = ELITE_CYCLE_PLAN
-    elite.is_active = True
-    elite.save()
+    _fill(elite, dict(
+        program_type="12-week cycles",
+        description=("The Elite athlete program: assess every pillar, set goals, build a personal plan, train week by "
+                     "week, then re-assess and start the next cycle."),
+        duration_weeks=ELITE_CYCLE_PLAN["cycle_weeks"], sessions_per_week=ELITE_CYCLE_PLAN["sessions_per_week"],
+        baseline_requirements=elite_requirements(), reassessment_requirements=elite_reassessment_requirements(),
+        default_cycle_plan=ELITE_CYCLE_PLAN, review_status="draft_pending_sme", is_active=True,
+    ), legacy=LEGACY)
     codes = [c for codes in ELITE_BASELINE_REQUIREMENTS.values() for c in codes]
-    found = list(Protocol.objects.filter(code__in=codes))
-    elite.protocols.set(found)
+    _fill_protocols(elite, codes, Protocol)
+    found = codes_found(Protocol, codes)
 
     # Basic / Intermediate: draft templates with the personality type profile; other pillars pending SME.
     for tier, cfg in LOWER_TIERS.items():
         t, _ = Template.objects.get_or_create(
             tier=tier, name=cfg["name"], defaults=dict(duration_weeks=cfg["weeks"], sessions_per_week=cfg["per_week"]),
         )
-        t.program_type = "draft - pending SME"
-        t.description = ("Draft, pending the SME. Personality is assessed with the personality type profile; "
-                         "the other pillars are not defined yet.")
-        t.baseline_requirements = requirements_for(TYPE_PROFILE_PROTOCOLS, optional=cfg["optional"])
-        t.reassessment_requirements = t.baseline_requirements
-        t.default_cycle_plan = {"status": "draft - pending SME"}
-        t.review_status = "draft_pending_sme"
-        t.is_active = False
-        t.save()
-        t.protocols.set(Protocol.objects.filter(code__in=TYPE_PROFILE_PROTOCOLS))
+        reqs = requirements_for(TYPE_PROFILE_PROTOCOLS, optional=cfg["optional"])
+        _fill(t, dict(
+            program_type="draft - pending SME",
+            description=("Draft, pending the SME. Personality is assessed with the personality type profile; "
+                         "the other pillars are not defined yet."),
+            baseline_requirements=reqs, reassessment_requirements=reqs,
+            default_cycle_plan={"status": "draft - pending SME"}, review_status="draft_pending_sme",
+            is_active=False,
+        ))
+        _fill_protocols(t, TYPE_PROFILE_PROTOCOLS, Protocol)
     return {"elite_created": created, "legacy_templates": legacy,
-            "protocols_linked": len(found), "protocols_missing": sorted(set(codes) - {p.code for p in found})}
+            "protocols_linked": len(found), "protocols_missing": sorted(set(codes) - set(found))}

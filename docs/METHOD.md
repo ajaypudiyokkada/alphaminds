@@ -171,7 +171,19 @@ prints the structure as stored.
 |---|---|
 | D-019 | Personality assessment by tier: Elite = AQR MTQPlus; Basic and Intermediate = 16-type personality profile (labelled "Personality type profile"). To be added to the repository in its next version. |
 
-## 9. Deploying this data
+## 9. Seeds never overwrite admin edits
+
+`seed_method` and the data migrations only **fill** values. Each seeded template, metric and pillar keeps
+`metadata["seeded"] = {field: value as seeded}` (`core/seeding.py`). On a later run a field is written only when it is
+empty, or when it still holds exactly what the seed wrote last time (unedited, so the seed may improve it). A value an
+admin changed is left alone. This covers the template requirements, description and cycle plan, the template's protocol
+list, and each metric's kind, `counts_in_score`, weight, direction, units, range and name. The record survives an admin
+form that rewrites `metadata`.
+
+One limit: a row seeded before this record existed has no record, so its first run is treated as unedited (and records
+it). Edits made between an older seed run and this version cannot be detected.
+
+## 10. Deploying this data
 
 Existing databases get everything through migrations. On a **fresh** database the migrations run on an empty
 table, so after loading the data dump run the seed once (it is safe to repeat):
