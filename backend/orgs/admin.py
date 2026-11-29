@@ -63,7 +63,7 @@ class CenterAdmin(admin.ModelAdmin):
     
 @admin.register(StaffProfile)
 class StaffProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "center", "role", "is_active", "created_at")
+    list_display = ("user", "center", "role", "mtq_licence_number", "is_active", "created_at")
     list_filter = ("center", "role", "is_active")
     search_fields = ("user__username", "user__first_name", "user__last_name", "center__name")
     autocomplete_fields = ("user", "center")

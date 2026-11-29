@@ -3,6 +3,7 @@
 # Written in AlphaMinds' own words. Do NOT paste AQR report text into this file
 # (AQR narrative is proprietary). Placeholders: {name}, {they}, {them}, {their}.
 # Every entry is a default: the coach can edit any line in the draft before publishing.
+# Lives in backend/ so it ships in the Docker image; the app reads it from settings.MTQ_CONTENT_LIBRARY.
 
 meta:
   version: "0.1-draft"
@@ -251,3 +252,6 @@ fixed_text:
   cycle_centre: "Awareness gives you a choice: Pause - Reset - Perform"
   action_framework: ["Notice: recognise triggers early", "Choose: pick a helpful response", "Reinforce: build positive habits"]
   footer_note: "Interpret alongside coach observations and sporting performance. Not a diagnosis or a measure of ability."
+  # Licensed-use disclaimer printed in the footer of every generated summary (decision D-024).
+  # Placeholders: {assessor_name}, {licence_number}. Edit here; no code change needed.
+  partner_disclaimer: "This summary is prepared by AlphaMinds based on the athlete's MTQPlus assessment report from AQR International, administered by a licensed assessor ({assessor_name}, licence {licence_number}). MTQPlus and the AQR logo are trademarks of AQR International, used under licence. Scores come from a self-report questionnaire and are a snapshot in time. Interpret with your coach. This is not a diagnosis or a measure of ability."

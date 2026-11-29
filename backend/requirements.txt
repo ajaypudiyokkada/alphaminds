@@ -8,3 +8,6 @@ django-environ>=0.11
 gunicorn>=22.0
 whitenoise>=6.6
 drf-spectacular>=0.27
+PyYAML>=6.0
+Pillow>=10.0
+playwright>=1.45

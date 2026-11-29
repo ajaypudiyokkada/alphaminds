@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mental Toughness Summary – {{ c.header.name }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* A4 landscape, one page. Print: exact colours, no scripts. */
+  @page { size: A4 landscape; margin: 8mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #eef1f6; }
+  body {
+    font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #111827; font-size: 7.6pt; line-height: 1.3;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page {
+    width: 281mm; height: 194mm; margin: 8mm auto; background: #f8fafc; overflow: hidden;
+    display: flex; flex-direction: column; gap: 2.5mm; position: relative;
+  }
+  @media print { html, body { background: #fff; } .page { margin: 0; } }
+
+  :root { --cyan: #06c8d4; --indigo: #6366f1; --violet: #8b2fc9; --muted: #4b5563; --line: #e2e8f0;
+          --grad: linear-gradient(90deg, #06c8d4, #6366f1, #8b2fc9); }
+
+  /* ---------- shared ---------- */
+  .panel { background: #fff; border: .3mm solid var(--line); border-radius: 2.2mm; padding: 2.4mm 2.8mm;
+           display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+  .panel h2 { font-size: 6.9pt; letter-spacing: .05em; text-transform: uppercase; font-weight: 800; color: #111827;
+              padding-bottom: 1.1mm; margin-bottom: 1.6mm; position: relative; flex: none; }
+  .panel h2::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: .5mm; border-radius: 1mm;
+                     background: var(--grad); opacity: .85; }
+  .muted { color: var(--muted); }
+  .icon { flex: none; width: 7.4mm; height: 7.4mm; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+          background: linear-gradient(135deg, #06c8d4, #6366f1 55%, #8b2fc9); }
+  .icon svg { width: 4mm; height: 4mm; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .t { overflow-wrap: anywhere; }
+
+  /* ---------- 1. header ---------- */
+  .header { flex: none; height: 15.5mm; display: flex; align-items: stretch; gap: 3mm; background: #fff;
+            border: .3mm solid var(--line); border-radius: 2.2mm; overflow: hidden; position: relative; padding-left: 3.4mm; }
+  .header::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1.6mm; background: linear-gradient(180deg,#06c8d4,#6366f1,#8b2fc9); }
+  .h-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding-left: 1.4mm; }
+  .h-main h1 { font-size: 15pt; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-main .sub { font-size: 8.6pt; font-weight: 700; margin-top: .8mm;
+                 background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+  .h-main .meta { font-size: 7.6pt; color: var(--muted); margin-top: .7mm; }
+  .h-main .meta b { color: #111827; font-weight: 700; }
+  .assessor { flex: none; width: 64mm; align-self: center; border: .3mm solid #cbd5e1; border-radius: 1.8mm; padding: 1.6mm 2.4mm; background: #f8fafc; }
+  .assessor .lbl { font-size: 6pt; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .assessor .val { font-size: 8pt; font-weight: 700; margin-top: .3mm; }
+  .brand { flex: none; display: flex; align-items: center; gap: 2.2mm; padding: 0 4mm 0 2mm; }
+  .brand .name { font-size: 12pt; font-weight: 800; letter-spacing: -.01em; line-height: 1; }
+  .brand .tag { font-size: 6.8pt; font-weight: 700; margin-top: .6mm;
+                background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+
+  /* ---------- middle row ---------- */
+  .mid { flex: 1; min-height: 0; display: flex; gap: 2.5mm; }
+  .left, .right { flex: none; width: 62mm; display: flex; flex-direction: column; gap: 2mm; min-height: 0; }
+  .centre { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2.5mm; min-height: 0; }
+  .stack { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.8mm; }
+
+  /* 2. strengths */
+  .card { flex: 1 1 0; min-height: 0; display: flex; align-items: center; gap: 2mm; border: .3mm solid var(--line);
+          border-radius: 1.8mm; padding: 1mm 1.8mm; background: #fbfdff; overflow: hidden; }
+  .card .ct { min-width: 0; }
+  .card .ct b { display: block; font-size: 7.6pt; font-weight: 800; line-height: 1.2; }
+  .card .ct span { display: block; font-size: 6.8pt; color: var(--muted); margin-top: .3mm; line-height: 1.2; }
+
+  /* 5. focus areas */
+  .focus { flex: 1 1 0; min-height: 0; border: .3mm solid var(--line); border-radius: 1.8mm; padding: 1mm 2mm; background: #fbfdff;
+           display: flex; flex-direction: column; gap: 1mm; overflow: hidden; border-top: .8mm solid #6366f1; }
+  .focus .fh { display: flex; align-items: center; gap: 2mm; }
+  .focus .fh b { font-size: 7.6pt; font-weight: 800; line-height: 1.2; min-width: 0; }
+  .focus .fh em { font-style: normal; font-size: 6pt; color: var(--muted); display: block; font-weight: 600; }
+  ul.b { list-style: none; }
+  ul.b li { position: relative; padding-left: 2.8mm; margin-top: .3mm; font-size: 6.8pt; line-height: 1.2; }
+  ul.b li::before { content: ""; position: absolute; left: .3mm; top: 1.05mm; width: 1.3mm; height: 1.3mm; border-radius: 50%;
+                    background: linear-gradient(135deg,#06c8d4,#8b2fc9); }
+
+  /* 3. wheel */
+  .c-top { flex: 1.36 1 0; min-height: 0; display: flex; gap: 2.5mm; }
+  .wheel-panel { flex: none; aspect-ratio: 1 / 1; height: 100%; padding: 2mm 2.2mm 2mm; }
+  .wheel-panel h2 { margin-bottom: 1mm; }
+  .wheel-box { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .wheel { height: 100%; width: 100%; display: block; }
+  .meaning { flex: 1; min-width: 0; }
+  .meaning .legend { display: flex; flex-wrap: wrap; gap: 1mm 2.4mm; margin-bottom: 1.6mm; font-size: 6.4pt; font-weight: 700; color: var(--muted); }
+  .meaning .legend i { display: inline-block; width: 2.2mm; height: 2.2mm; border-radius: 50%; margin-right: .9mm; vertical-align: -.35mm; }
+  .meaning ul.b li { font-size: 7.2pt; margin-top: 1mm; }
+  .scale { margin-top: auto; padding-top: 1mm; font-size: 6pt; color: var(--muted); }
+
+  /* 4. cycle */
+  .c-bot { flex: 1 1 0; min-height: 0; }
+  .cycle { flex: 1; min-height: 0; display: flex; gap: 1.6mm; align-items: stretch; }
+  .cycle .col { flex: none; width: 46mm; display: flex; flex-direction: column; gap: 1.4mm; }
+  .cycle .cbox { flex: 1 1 0; min-height: 0; border-left: .9mm solid; border-radius: 1.2mm; padding: 1mm 1.6mm; background: #f8fafc; overflow: hidden; }
+  .cycle .cbox b { font-size: 6.4pt; letter-spacing: .08em; text-transform: uppercase; display: block; }
+  .sub2 { font-size: 6.4pt; color: var(--muted); display: block; line-height: 1.2; }
+  ol.n li .sub2, ul.trig li .sub2 { margin-top: .2mm; }
+  .intro { font-size: 6.2pt; color: var(--muted); margin-bottom: 1.4mm; line-height: 1.3; }
+  .cycle .cbox ul.b li { font-size: 6.8pt; margin-top: .25mm; line-height: 1.18; }
+  .cycle .mid-svg { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
+  .cycle-svg { width: 100%; height: 100%; display: block; }
+  .strip { flex: none; display: flex; align-items: stretch; gap: 1.2mm; margin-top: 1.4mm; }
+  .strip .step { flex: 1; min-width: 0; border-radius: 1.4mm; padding: .6mm 2mm; background: #f1f5f9; border: .3mm solid var(--line); }
+  .strip .step b { font-size: 7.4pt; font-weight: 800; display: block; }
+  .strip .step span { font-size: 6.5pt; color: var(--muted); display: block; line-height: 1.2; }
+  .strip .arr { flex: none; align-self: center; color: #6366f1; font-weight: 800; font-size: 9pt; }
+  .strip .step:nth-child(1) { border-top: .7mm solid #06c8d4; }
+  .strip .step:nth-child(3) { border-top: .7mm solid #6366f1; }
+  .strip .step:nth-child(5) { border-top: .7mm solid #8b2fc9; }
+
+  /* ---------- 6. bottom row ---------- */
+  .bottom { flex: none; height: 46mm; display: flex; gap: 2.5mm; }
+  .bottom .panel { flex: 1 1 0; }
+  .bottom .wide { flex: 2.7 1 0; }
+  ol.n { list-style: none; counter-reset: n; }
+  ol.n li { counter-increment: n; position: relative; padding-left: 6.4mm; margin-top: 1.2mm; font-size: 7.2pt; line-height: 1.28; min-height: 4.6mm; }
+  ol.n li::before { content: counter(n); position: absolute; left: 0; top: -.2mm; width: 4.6mm; height: 4.6mm; border-radius: 50%; color: #fff;
+                    font-size: 7.6pt; font-weight: 800; text-align: center; line-height: 4.6mm; background: linear-gradient(135deg,#06c8d4,#6366f1 55%,#8b2fc9); }
+  ol.n li b { font-weight: 700; }
+  ul.trig li { font-size: 7.2pt; margin-top: 1.1mm; padding-left: 4.4mm; }
+  ul.trig li::before { width: 2.2mm; height: 2.2mm; top: .6mm; left: 0; background: #E8821E; border-radius: 50%; }
+  table.f { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.f th { text-align: left; font-size: 6pt; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 0 1.4mm .5mm 0; }
+  table.f td { font-size: 6.5pt; padding: .22mm 1.4mm .22mm 0; border-top: .2mm solid var(--line); vertical-align: top; line-height: 1.22; overflow-wrap: anywhere; }
+  table.f td:first-child { font-weight: 800; width: 37mm; white-space: nowrap; }
+  table.f td:first-child i { display: inline-block; width: 2mm; height: 2mm; border-radius: 50%; margin-right: 1.2mm; vertical-align: -.2mm; }
+  .tbl-wrap { flex: 1; min-height: 0; overflow: hidden; }
+
+  /* 7. footer */
+  .footer { flex: none; height: 10.5mm; display: flex; align-items: center; gap: 3.2mm; background: #fff; border: .3mm solid var(--line);
+            border-radius: 2.2mm; padding: 0 3mm; }
+  .footer .logos { flex: none; display: flex; align-items: center; gap: 2.6mm; }
+  .footer .logos img { height: 6.4mm; width: auto; display: block; }
+  .footer .logos .nm { font-size: 7.5pt; font-weight: 800; }
+  .footer .logos .sep { width: .3mm; height: 6mm; background: var(--line); }
+  .footer .disc { flex: 1; min-width: 0; font-size: 5.7pt; line-height: 1.22; color: var(--muted); overflow: hidden; }
+  .draft-flag { flex: none; align-self: center; background: #b45309; color: #fff; font-size: 6.6pt; font-weight: 800;
+                letter-spacing: .1em; padding: .8mm 2.4mm; border-radius: 1mm; text-transform: uppercase; }
+  .brand img { height: 9.4mm; width: auto; display: block; }
+  .page.dense .card .ct b, .page.dense .focus .fh b { font-size: 7.1pt; } .page.dense .card .ct span, .page.dense ul.b li, .page.dense .intro { font-size: 6.4pt; }
+  .page.dense table.f td, .page.dense ol.n li, .page.dense ul.trig li { font-size: 6.2pt; } .page.dense .meaning ul.b li { font-size: 6.8pt; }
+  .page.denser .card .ct b, .page.denser .focus .fh b { font-size: 6.6pt; } .page.denser .card .ct span, .page.denser ul.b li, .page.denser .intro { font-size: 6pt; }
+  .page.denser table.f td, .page.denser ol.n li, .page.denser ul.trig li { font-size: 5.8pt; } .page.denser .meaning ul.b li { font-size: 6.3pt; }
+</style>
+</head>
+<body>
+{# Data-slots mark every dynamic area. Rendered by programs/services/mtq_summary.py; do not add scripts: this page is also printed to PDF. #}
+<div class="page {{ density }}" data-slot="page">
+
+  <!-- 1. HEADER BAND -->
+  <header class="header">
+    <div class="h-main">
+      <h1 data-slot="athlete-name">{{ c.header.name }}</h1>
+      <div class="sub">Mental Toughness for Sport Performance</div>
+      <div class="meta"><b data-slot="sport">{{ c.header.sport }}</b>{% if c.header.sport %} &nbsp;·&nbsp; {% endif %}Assessed <b data-slot="assessed-on">{{ c.header.assessed_on }}</b></div>
+    </div>
+    {% if is_draft %}<div class="draft-flag" data-slot="draft-flag">Draft · not approved</div>{% endif %}
+    <div class="assessor">
+      <div class="lbl">Assessor</div>
+      <div class="val t" data-slot="assessor">{% if assessor_name %}{{ assessor_name }} (Licence: {{ licence|default:"not recorded" }}){% else %}Assessor not recorded{% endif %}</div>
+    </div>
+    <div class="brand" data-slot="logo">
+      {% if logo %}<img src="{{ logo }}" alt="AlphaMinds – Higher Within">{% else %}<div><div class="name">AlphaMinds</div><div class="tag">Higher Within</div></div>{% endif %}
+    </div>
+  </header>
+
+  <div class="mid">
+
+    <!-- 2. STRENGTHS -->
+    <aside class="left panel">
+      <h2>Strengths – what helps you perform</h2>
+      <div class="stack" data-slot="strengths">
+        {% for x in strengths %}
+        <div class="card" data-slot="strength-{{ forloop.counter }}"><span class="icon">{{ x.icon|safe }}</span>
+          <div class="ct"><b class="t" data-slot="strength-{{ forloop.counter }}-title">{{ x.title }}</b><span class="t" data-slot="strength-{{ forloop.counter }}-text">{{ x.line }}</span></div></div>
+        {% empty %}<div class="card"><div class="ct"><span class="t">No strengths selected yet.</span></div></div>{% endfor %}
+      </div>
+    </aside>
+
+    <section class="centre">
+
+      <!-- 3. PROFILE WHEEL -->
+      <div class="c-top">
+        <div class="panel wheel-panel">
+          <h2>Your profile wheel</h2>
+          <div class="wheel-box">
+{{ wheel|safe }}
+          </div>
+        </div>
+        <div class="panel meaning">
+          <h2>What this means</h2>
+          <div class="legend">{% for g, colour in legend %}<span><i style="background:{{ colour }}"></i>{{ g|capfirst }}</span>{% endfor %}</div>
+          <div class="intro t" data-slot="intro">{{ c.intro }}</div>
+          <ul class="b" data-slot="what-this-means">
+            {% for line in c.meaning %}<li class="t" data-slot="meaning-{{ forloop.counter }}">{{ line }}</li>{% endfor %}
+          </ul>
+          <div class="scale">Scores are STEN values from 1 (low) to 10 (high); 5–6 is the typical range.</div>
+        </div>
+      </div>
+
+      <!-- 4. NEUROLOGICAL CYCLE -->
+      <div class="panel c-bot">
+        <h2>The Neurological Cycle</h2>
+        <div class="cycle">
+          <div class="col">
+            <div class="cbox" style="border-color:#C0262D" data-slot="cycle-box-thoughts"><b style="color:#C0262D">Thoughts</b>
+              <ul class="b">{% for i in c.cycle.thoughts %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+            <div class="cbox" style="border-color:#0E7A4F" data-slot="cycle-box-behaviour"><b style="color:#0E7A4F">Behaviour</b>
+              <ul class="b">{% for i in c.cycle.behaviour %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+          </div>
+          <div class="mid-svg">
+{{ cycle_svg|safe }}
+          </div>
+          <div class="col">
+            <div class="cbox" style="border-color:#E8821E" data-slot="cycle-box-emotions"><b style="color:#C26A10">Emotions</b>
+              <ul class="b">{% for i in c.cycle.emotions %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+            <div class="cbox" style="border-color:#2F6FC0" data-slot="cycle-box-physical"><b style="color:#2F6FC0">Physical responses</b>
+              <ul class="b">{% for i in c.cycle.body %}<li class="t">{{ i }}</li>{% endfor %}</ul></div>
+          </div>
+        </div>
+        <div class="strip" data-slot="action-framework">
+          {% for st in c.action_framework %}{% if not forloop.first %}<div class="arr">→</div>{% endif %}<div class="step"><b>{{ st.title }}</b><span class="t">{{ st.line }}</span></div>{% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. AREAS TO FOCUS -->
+    <aside class="right panel">
+      <h2>Areas to focus</h2>
+      <div class="stack" data-slot="focus-areas">
+        {% for x in focus %}
+        <div class="focus" data-slot="focus-{{ forloop.counter }}"><div class="fh"><span class="icon">{{ x.icon|safe }}</span>
+          <b class="t" data-slot="focus-{{ forloop.counter }}-title">{{ x.title }}<em>{{ x.sub }}</em></b></div>
+          <ul class="b">{% for b in x.bullets %}<li class="t" data-slot="focus-{{ forloop.parentloop.counter }}-b{{ forloop.counter }}">{{ b }}</li>{% endfor %}</ul></div>
+        {% empty %}<div class="focus"><ul class="b"><li class="t">No development areas selected yet.</li></ul></div>{% endfor %}
+      </div>
+    </aside>
+  </div>
+
+  <!-- 6. BOTTOM ROW -->
+  <div class="bottom">
+    <section class="panel">
+      <h2>Top 3 inhibitors</h2>
+      <ol class="n" data-slot="inhibitors">
+        {% for x in c.inhibitors %}<li class="t" data-slot="inhibitor-{{ forloop.counter }}"><b>{{ x.title }}</b><span class="sub2">{{ x.line }}</span></li>{% endfor %}
+      </ol>
+    </section>
+    <section class="panel">
+      <h2>Key triggers</h2>
+      <ul class="b trig" data-slot="triggers">
+        {% for x in c.triggers %}<li class="t" data-slot="trigger-{{ forloop.counter }}"><b>{{ x.title }}</b><span class="sub2">{{ x.line }}</span></li>{% endfor %}
+      </ul>
+    </section>
+    <section class="panel wide">
+      <h2>What each factor means to me</h2>
+      <div class="tbl-wrap">
+        <table class="f" data-slot="factor-statements">
+          <thead><tr><th>Factor</th><th>In my own words</th></tr></thead>
+          <tbody>
+            {% for r in i_rows %}<tr><td><i style="background:{{ r.colour }}"></i>{{ r.label }}</td><td class="t" data-slot="statement-{{ r.factor }}">{{ r.text }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- 7. FOOTER: licensed partner block (D-024) -->
+  <footer class="footer" data-slot="footer">
+    <div class="logos" data-slot="partner-logos">
+      {% if mtqplus_logo %}<img src="{{ mtqplus_logo }}" alt="MTQPlus">{% else %}<span class="nm">MTQPlus</span>{% endif %}
+      <span class="sep"></span>
+      {% if aqr_logo %}<img src="{{ aqr_logo }}" alt="AQR International">{% else %}<span class="nm">AQR International</span>{% endif %}
+    </div>
+    <div class="disc t" data-slot="partner-disclaimer">{{ disclaimer }}</div>
+  </footer>
+</div>
+</body>
+</html>

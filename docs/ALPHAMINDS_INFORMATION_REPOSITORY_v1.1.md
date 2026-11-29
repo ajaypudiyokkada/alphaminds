@@ -372,6 +372,7 @@ Neurological cycle (thoughts, emotions, body, behaviour)	Content library entries
 Areas to focus / Top 3 development areas	Rule-selected factors + content library
 Top 3 inhibitors and key triggers	Content library entries of the development factors
 "I statement" table, intro, Notice → Choose → Reinforce	Fixed text
+Footer (licensed partner block, D-024)	MTQPlus and AQR International logos plus the licensed-use disclaimer naming the assessor and licence number; wording in the content library (fixed_text.partner_disclaimer)
 Every generated summary is a draft: the coach can edit any line and the outer wheel words before approving. Athletes see only approved summaries.
 3.5 Important reporting safeguards
 •	MTQ is self-report based.
@@ -648,6 +649,7 @@ D-020	MTQPlus scores are captured by uploading an AQR report PDF; the 13 STEN sc
 D-021	The athlete MTQ summary is generated in code from the scores using explicit rules and an AlphaMinds content library, then edited and approved by the coach before publishing	Confirmed (user, 29 Nov 2026)
 D-022	Thresholds: strengths are factors scoring 6 or more; development areas are factors scoring 4 or less	Confirmed (user, 29 Nov 2026)
 D-023	Standard summary layout: infographic layout with profile wheel, plus assessor/licence box and "I statement" table; outer wheel words are contextual and editable	Confirmed (user, 29 Nov 2026)
+D-024	Generated summaries carry the MTQPlus and AQR logos in the footer with a licensed-use disclaimer and the assessor's licence details	Confirmed (user, 29 Nov 2026)
 8.2 Decisions still open
 ID	Question	Status
 O-001	Exact benefits and entitlements of each tier	Open

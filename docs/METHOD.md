@@ -165,11 +165,26 @@ prints the structure as stored.
   Intermediate are **draft, pending SME** (`ProgramTemplate.review_status`, shown in the admin). They are never
   shown to athletes as official.
 
+## 7b. The MTQ athlete summary (rendering and PDF)
+
+`programs/services/mtq_summary.py` turns the 13 captured STEN scores into the summary: rules from the repository
+(section 3.9) and wording from the content library `backend/programs/content/mtq_content_library_v0.1.yaml`
+(`settings.MTQ_CONTENT_LIBRARY`; it moved here from `docs/` so it ships in the Docker image). The result is stored on
+`AthleteSummary.content` (editable) with the score snapshot in `AthleteSummary.scores`. The wheel is generated as SVG in
+Python (no chart library); icons are inline Lucide SVGs. The template is `templates/mtq/summary.html`, every dynamic
+area carries a `data-slot`. The header logo and the MTQPlus / AQR logos (`core/static/branding/partners/`) are embedded
+as base64; if a partner logo is missing, its text name is shown and a warning is logged. The footer disclaimer is
+`fixed_text.partner_disclaimer` (D-024) and needs the assessor's name and `StaffProfile.mtq_licence_number`; a summary
+cannot be approved without them. PDF: `/summaries/<id>/pdf/` renders the same HTML with headless Chromium (Playwright),
+A4 landscape, one page. Athletes see approved summaries only (portal card, view and PDF); staff of the athlete's centre
+and superusers can preview drafts (marked "Draft · not approved").
+
 ## 8. Decisions
 
 | ID | Decision |
 |---|---|
 | D-019 | Personality assessment by tier: Elite = AQR MTQPlus; Basic and Intermediate = 16-type personality profile (labelled "Personality type profile"). To be added to the repository in its next version. |
+| D-024 | Generated summaries carry the MTQPlus and AQR logos in the footer with a licensed-use disclaimer and the assessor's licence details. |
 
 ## 9. Seeds never overwrite admin edits
 

@@ -3,27 +3,31 @@ import logging
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 
 from athletes.models import Athlete
 
-from .models import CycleReport, ReportDownloadLog
+from .models import AthleteSummary, CycleReport, ReportDownloadLog
 
 log = logging.getLogger(__name__)
 
 
-def can_access_report(user, report):
-    """Superusers, and staff whose centre has an active enrolment of this athlete. Athletes: never."""
+def can_access_athlete(user, athlete_id):
+    """Superusers, and staff whose centre has an active enrolment of this athlete."""
     if user.is_superuser:
         return True
     profile = getattr(user, "staff_profile", None)
     if profile is None or not profile.is_active:
         return False
     return Athlete.objects.filter(
-        pk=report.cycle.program.athlete_id, is_active=True,
-        enrollments__center=profile.center, enrollments__is_active=True,
+        pk=athlete_id, is_active=True, enrollments__center=profile.center, enrollments__is_active=True,
     ).exists()
+
+
+def can_access_report(user, report):
+    """Staff of the athlete's centre and superusers. Athletes: never."""
+    return can_access_athlete(user, report.cycle.program.athlete_id)
 
 
 def _client_ip(request):
@@ -47,4 +51,51 @@ def download_report(request, report_id):
                             filename=report.original_name or f"mtq-report-{report.pk}.pdf")
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+# ── MTQ summary: HTML view and PDF ────────────────────────────────────────────
+
+def _summary_for(user, summary_id):
+    """The summary if this user may see it: the athlete (approved only; anything else is a 404, so a draft's
+    existence is not revealed), or staff of the athlete's centre / superusers (drafts included, as a preview)."""
+    summary = get_object_or_404(
+        AthleteSummary.objects.select_related("cycle__program__athlete", "assessor"), pk=summary_id, is_active=True,
+    )
+    athlete = summary.cycle.program.athlete
+    own = athlete.user_id == user.pk
+    if own and summary.is_approved:
+        return summary
+    if can_access_athlete(user, athlete.pk):
+        return summary
+    if own:
+        raise Http404
+    raise PermissionDenied
+
+
+@login_required
+def summary_view(request, summary_id):
+    from .services import mtq_summary
+
+    summary = _summary_for(request.user, summary_id)
+    if not summary.content:
+        raise Http404("This summary has not been generated yet.")
+    response = HttpResponse(mtq_summary.render_html(summary))
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required
+def summary_pdf(request, summary_id):
+    from .services import mtq_summary
+
+    summary = _summary_for(request.user, summary_id)
+    if not summary.content:
+        raise Http404("This summary has not been generated yet.")
+    pdf = mtq_summary.render_pdf(mtq_summary.render_html(summary))
+    name = "".join(ch if ch.isalnum() else "-" for ch in summary.cycle.program.athlete.full_name).strip("-")
+    suffix = "" if summary.is_approved else "-DRAFT"
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="Mental-Toughness-Summary-{name}{suffix}.pdf"'
+    response["Cache-Control"] = "private, no-store"
     return response

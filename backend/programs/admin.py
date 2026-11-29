@@ -395,39 +395,95 @@ class CycleReportAdmin(admin.ModelAdmin):
 
 @admin.register(AthleteSummary)
 class AthleteSummaryAdmin(admin.ModelAdmin):
-    """The Elite athlete summary. Athletes see it only once it is approved."""
+    """The Elite athlete summary. Generate the draft from the MTQPlus scores, edit any line, preview, then approve.
+    Athletes see it (and its PDF) only once it is approved."""
 
-    list_display = ("cycle", "status", "approved_by", "approved_at")
+    list_display = ("cycle", "status", "assessor", "approved_by", "approved_at", "preview_links")
     list_filter = ("status",)
     autocomplete_fields = ("cycle",)
-    readonly_fields = ("approved_by", "approved_at", "created_at", "updated_at")
-    actions = ["approve"]
+    readonly_fields = ("scores", "preview_links", "approved_by", "approved_at", "created_at", "updated_at")
+    actions = ["generate_draft", "approve"]
     fieldsets = (
-        ("Cycle", {"fields": ("cycle", "status", "approved_by", "approved_at", "is_active")}),
-        ("Strengths", {"fields": ("strengths",)}),
+        ("Cycle", {"fields": ("cycle", "status", "assessor", "approved_by", "approved_at", "is_active")}),
+        ("MTQPlus summary", {
+            "fields": ("preview_links", "scores", "content"),
+            "description": "Use the action 'Generate / refresh the draft from the MTQPlus scores' on the list page, then "
+                           "edit any line in the content below (it is JSON: change the text between the quotes only). "
+                           "The assessor's name and licence number are printed on the summary: set the assessor and "
+                           "add the licence number on their staff profile.",
+        }),
+        ("Strengths", {"fields": ("strengths",), "classes": ("collapse",)}),
         ("Response cycle", {"fields": ("response_thoughts", "response_emotions", "response_physical",
-                                       "response_behaviour")}),
+                                       "response_behaviour"), "classes": ("collapse",)}),
         ("Development", {"fields": ("development_priorities", "growth_inhibitor_1", "growth_inhibitor_2",
-                                    "growth_inhibitor_3")}),
-        ("Action framework", {"fields": ("action_notice", "action_choose", "action_reinforce")}),
+                                    "growth_inhibitor_3"), "classes": ("collapse",)}),
+        ("Action framework", {"fields": ("action_notice", "action_choose", "action_reinforce"),
+                              "classes": ("collapse",)}),
         ("Audit", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
 
     def get_queryset(self, request):
         return _scoped_to_centre(request, super().get_queryset(request), "cycle__program__athlete")
 
+    @admin.display(description="Preview")
+    def preview_links(self, obj):
+        if not obj.pk or not obj.content:
+            return "Not generated yet"
+        return format_html('<a href="{}" target="_blank">Preview</a> &nbsp;|&nbsp; <a href="{}">PDF</a>',
+                           reverse("summary_view", args=[obj.pk]), reverse("summary_pdf", args=[obj.pk]))
+
+    def _approval_problems(self, obj):
+        from .services import mtq_summary
+
+        problems = []
+        if not obj.content:
+            problems.append("generate the summary first")
+        name, licence = mtq_summary.assessor_details(obj)
+        if not name:
+            problems.append("set the assessor")
+        elif not licence:
+            problems.append(f"{name} has no MTQ licence number on their staff profile")
+        return problems
+
     def save_model(self, request, obj, form, change):
         if obj.status == SummaryStatusChoices.APPROVED and not obj.approved_at:
-            obj.approved_by, obj.approved_at = request.user, timezone.now()
+            problems = self._approval_problems(obj)
+            if problems:
+                obj.status = SummaryStatusChoices.DRAFT
+                self.message_user(request, "Not approved, saved as a draft: " + "; ".join(problems) + ".", messages.ERROR)
+            else:
+                obj.approved_by, obj.approved_at = request.user, timezone.now()
         elif obj.status != SummaryStatusChoices.APPROVED:
             obj.approved_by = obj.approved_at = None
         super().save_model(request, obj, form, change)
 
+    @admin.action(description="Generate / refresh the draft from the MTQPlus scores")
+    def generate_draft(self, request, queryset):
+        from .services import mtq_summary
+
+        for s in queryset:
+            try:
+                if not s.assessor_id:
+                    s.assessor = request.user
+                mtq_summary.generate(s)
+                self.message_user(request, f"{s}: draft generated. Edit, preview, then approve.", messages.SUCCESS)
+            except (mtq_summary.MissingScores, ValueError) as exc:
+                self.message_user(request, f"{s}: {exc}", messages.ERROR)
+        a = mtq_summary.assets()
+        if a["missing"]:
+            self.message_user(request, "Logo file(s) missing, text names are shown instead: "
+                              + ", ".join(a["missing"]), messages.WARNING)
+
     @admin.action(description="Approve the selected summaries")
     def approve(self, request, queryset):
-        n = queryset.exclude(status=SummaryStatusChoices.APPROVED).update(
-            status=SummaryStatusChoices.APPROVED, approved_by=request.user, approved_at=timezone.now())
-        self.message_user(request, f"{n} summary(ies) approved.")
+        for s in queryset.exclude(status=SummaryStatusChoices.APPROVED):
+            problems = self._approval_problems(s)
+            if problems:
+                self.message_user(request, f"{s}: not approved: " + "; ".join(problems) + ".", messages.ERROR)
+                continue
+            s.status, s.approved_by, s.approved_at = SummaryStatusChoices.APPROVED, request.user, timezone.now()
+            s.save()
+            self.message_user(request, f"{s}: approved.", messages.SUCCESS)
 
 
 @admin.register(CycleReview)

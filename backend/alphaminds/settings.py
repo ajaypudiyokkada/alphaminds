@@ -26,6 +26,7 @@ env = environ.Env(
     TURNSTILE_SITE_KEY=(str, ''),
     TURNSTILE_SECRET_KEY=(str, ''),
     PRIVATE_MEDIA_ROOT=(str, ''),
+    MTQ_CONTENT_LIBRARY=(str, ''),
 )
 environ.Env.read_env(BASE_DIR / '.env')
 
@@ -138,6 +139,9 @@ STORAGES = {
 # Private uploads (MTQ reports). NOT under static or media: no URL maps to this folder, so a file can only be
 # read through a permission-checked view. In Docker, mount a volume here (see docs/DEPLOY.md).
 PRIVATE_MEDIA_ROOT = Path(env('PRIVATE_MEDIA_ROOT') or BASE_DIR / "private_media")
+
+# Content library for the MTQPlus athlete summary (rules, wording, disclaimer). Editable YAML, no code change needed.
+MTQ_CONTENT_LIBRARY = Path(env('MTQ_CONTENT_LIBRARY') or BASE_DIR / "programs" / "content" / "mtq_content_library_v0.1.yaml")
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

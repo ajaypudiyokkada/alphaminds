@@ -208,6 +208,14 @@ Never run `docker compose --env-file backend/.env down -v` unless you intend to 
 - HSTS: once HTTPS is confirmed stable, add `add_header Strict-Transport-Security "max-age=31536000" always;` in the nginx 443 block (or set `SECURE_HSTS_SECONDS` in settings).
 - Email uses the console backend; configure SMTP in `settings.py` before relying on password-reset or enquiry mails.
 
+## MTQ summary PDF (Playwright / Chromium)
+
+The image installs Chromium at build time (`playwright install --with-deps chromium` in `backend/Dockerfile`), so the
+first `docker compose ... up -d --build` after this change is larger and slower (about 400 MB more). Nothing else to
+configure. Before approving a summary, add the assessor's licence number on their staff profile in the admin, and check
+that `backend/core/static/branding/partners/` holds `mtqplus.*` and `aqr.*` (a missing logo falls back to the text name).
+The disclaimer wording is in `backend/programs/content/mtq_content_library_v0.1.yaml` (`fixed_text.partner_disclaimer`).
+
 ## Private file storage (MTQ reports)
 
 Uploaded MTQ report PDFs are stored in `PRIVATE_MEDIA_ROOT`, outside static and media, with random file names. No URL

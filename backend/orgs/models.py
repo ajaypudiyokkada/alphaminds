@@ -40,6 +40,10 @@ class StaffProfile(TimeStampedActiveModel):
         related_name="staff_profiles",
     )
     role = models.CharField(max_length=50, blank=True, db_index=True)
+    mtq_licence_number = models.CharField(
+        "MTQ assessor licence number", max_length=50, blank=True,
+        help_text="Printed in the assessor box and the footer of MTQ summaries this person administers.",
+    )
     metadata = models.JSONField(default=dict, blank=True)
 
     class Meta:

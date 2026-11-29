@@ -441,11 +441,19 @@ def athlete_home_view(request):
                     }
                 )
 
+    from programs.models import AthleteSummary
+
+    mtq_summaries = [
+        s for s in AthleteSummary.objects.visible_to_athlete().filter(cycle__program__athlete=athlete)
+        .select_related("cycle").order_by("-approved_at", "-id") if s.content
+    ]
+
     return render(
         request,
         "frontend/athlete_home.html",
         {
             "athlete": athlete,
+            "mtq_summaries": mtq_summaries,
             "domain_cards": domain_cards,
             "selected_domain": selected_domain,
             "domain_detail_metrics": domain_detail_metrics,

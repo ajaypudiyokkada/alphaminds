@@ -28,6 +28,8 @@ urlpatterns = [
     path("accounts/logout/", SiteLogoutView.as_view(), name="logout"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("staff/reports/<int:report_id>/download/", program_views.download_report, name="report_download"),
+    path("summaries/<int:summary_id>/", program_views.summary_view, name="summary_view"),
+    path("summaries/<int:summary_id>/pdf/", program_views.summary_pdf, name="summary_pdf"),
     path("api/v1/", include("api.urls")),
 ]
 

@@ -390,6 +390,14 @@ class AthleteSummary(TimeStampedActiveModel):
     action_reinforce = models.TextField("Reinforce", blank=True)
     status = models.CharField(max_length=10, choices=SummaryStatusChoices.choices, default=SummaryStatusChoices.DRAFT,
                               db_index=True)
+    # MTQPlus summary (generated from the 13 captured scores, edited by the coach, then approved)
+    scores = models.JSONField(default=dict, blank=True, help_text="Snapshot of the 13 STEN scores used to generate it.")
+    content = models.JSONField(default=dict, blank=True,
+                               help_text="The generated, editable wording. Edit any line before approving.")
+    assessor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="The licensed assessor: name and licence number are printed on the summary.",
+    )
     approved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
     )
