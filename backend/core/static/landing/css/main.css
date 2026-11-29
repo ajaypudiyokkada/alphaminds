@@ -243,7 +243,6 @@ section { scroll-margin-top: 90px; }
     background: var(--surface-alt); color: white;
     padding: 6px 12px; border-radius: 7px; font-size: 22px;
   }
-  .header-cta { display: none; }
   .navigation {
     display: none; position: absolute; top: 65px; left: 0; right: 0;
     background: var(--surface); padding: 16px 24px 24px;

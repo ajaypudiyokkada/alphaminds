@@ -227,8 +227,7 @@
 @media (max-width: 767px) {
   .btn { min-height: 48px; font-size: 14px; }
 
-  /* Header: logo + ☰, Enquire hidden */
-  .header-cta { display: none; }
+  /* Header: logo + Login/Dashboard pill + ☰ */
   .menu-toggle {
     display: grid;
     place-items: center;
@@ -429,7 +428,7 @@
     border-radius: 2px;
   }
 
-  .site-header .header-cta {
+  .site-header .header-login {
     min-height: clamp(44px, 3.4vw, 56px);
     padding-inline: clamp(22px, 2vw, 36px);
     font-size: clamp(14px, 1.1vw, 18px);
@@ -906,7 +905,13 @@
 .legal-back { color: #2ee6f2; font-weight: 700; }
 
 /* Mobile-only elements are hidden from tablet up */
-.header-login, .sticky-cta, .pillar-dots { display: none; }
+.sticky-cta, .pillar-dots { display: none; }
+/* Login / Dashboard button: right of the nav on desktop and tablet, left of the ☰ on mobile (same look on both) */
+.header-login { display: inline-flex; order: 3; }
+.navigation .nav-account { display: none; }
+.flash-wrap { background: #0f2a2c; border-bottom: 1px solid #1d4f52; }
+.flash { margin: 0; padding: 12px 0; font-size: 15px; color: #d7fbff; }
+.flash--error, .flash--warning { color: #ffd6da; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    Mobile UX (<768). Desktop and tablet are untouched.
@@ -920,7 +925,7 @@
 
   /* 1 · header: Login pill left of the menu button */
   .header-login {
-    display: inline-flex;
+    order: 0;
     margin-left: auto;
     min-height: 40px;
     height: 40px;
@@ -928,6 +933,7 @@
     font-size: 14px;
   }
   .menu-toggle { margin-left: 0; }
+  .navigation .nav-account { display: flex; color: var(--cyan); font-weight: 700; border-top: 1px solid var(--border); margin-top: 4px; }
 
   /* 2 · sticky Enquire bar */
   .sticky-cta {
