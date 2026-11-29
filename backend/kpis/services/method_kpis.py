@@ -13,6 +13,8 @@ import re
 from collections import Counter, defaultdict
 from decimal import Decimal
 
+from core.seeding import seed_set
+
 HIGHER, LOWER = "higher_better", "lower_better"
 
 # (legacy code, website name, website slug, display order). Matches core/pillars.py.
@@ -42,11 +44,9 @@ def seed_domains(apps):
              or KPIDomain.objects.filter(code=slug).first())
         if d is None:
             d = KPIDomain(code=slug if legacy_code == slug else legacy_code)
-        before = (d.name, d.slug, d.display_order)
-        d.name, d.slug, d.display_order = name, slug, order
-        d.is_active = True
+        fields = seed_set(d, {"name": name, "slug": slug, "display_order": order})
         d.save()
-        changed += before != (name, slug, order)
+        changed += bool(fields)
     return changed
 
 
@@ -184,13 +184,13 @@ def seed_metric_kinds(apps):
         kind, counts, direction, _ = classify(fw, proto, m.name, m.value_data_type)
         if m.code in COACH_SCORED_CODES:
             kind, counts, direction = "assessment", True, HIGHER
-        m.metric_kind, m.counts_in_score = kind, counts
-        m.score_weight = weight_for(m.importance)
+        values = {"metric_kind": kind, "counts_in_score": counts, "score_weight": weight_for(m.importance)}
         if direction:
-            m.interpretation_direction = direction
-            m.is_higher_better = direction == HIGHER
-        m.save()
-        changed += 1
+            values["interpretation_direction"] = direction
+            values["is_higher_better"] = direction == HIGHER
+        fields = seed_set(m, values)
+        m.save()  # also stores the seeded record
+        changed += bool(fields)
     return changed
 
 
@@ -217,9 +217,12 @@ def convert_text_numeric(apps):
             continue
         new_type, _, _, units = plan
         if m.value_data_type != "text":  # converted on an earlier run: only make sure the units label is right
-            if units and m.units != units:
-                m.units = units
+            if units:
+                seed_set(m, {"units": units})
                 m.save()
+            continue
+        recorded_type = (m.metadata or {}).get("seeded", {}).get("value_data_type")
+        if recorded_type and recorded_type != '"text"':  # an admin set it back to text on purpose: leave it
             continue
         label = f"{m.protocol.framework.domain.name} / {m.protocol.name} / {m.name}"
         if new_type is None:
@@ -237,9 +240,7 @@ def convert_text_numeric(apps):
             if units:
                 r.units = units
             r.save()
-        m.value_data_type = new_type
-        if units:
-            m.units = units
+        seed_set(m, {"value_data_type": new_type, **({"units": units} if units else {})})
         m.save()
         out["converted"].append((label, new_type, len(rows)))
     return out
@@ -248,16 +249,21 @@ def convert_text_numeric(apps):
 # ── 3. Application metrics (metadata only) ───────────────────────────────────
 
 def _metric(Metric, protocol, code, name, dtype, units, order, **kw):
-    obj, _ = Metric.objects.update_or_create(
-        code=code,
-        defaults=dict(
-            protocol=protocol, name=name, label=name, value_data_type=dtype, units=units, display_order=order,
-            metric_kind="application", counts_in_score=False, score_weight=Decimal("1"),
-            interpretation_direction=kw.get("direction", ""),
-            is_higher_better={HIGHER: True, LOWER: False}.get(kw.get("direction", ""), None),
-            min_value=kw.get("min"), max_value=kw.get("max"), is_required=False,
-        ),
+    obj, _ = Metric.objects.get_or_create(
+        code=code, defaults=dict(protocol=protocol, name=name, label=name, value_data_type=dtype, units=units),
     )
+    values = dict(
+        name=name, label=name, value_data_type=dtype, units=units, display_order=order,
+        metric_kind="application", counts_in_score=False, score_weight=Decimal("1"),
+        interpretation_direction=kw.get("direction", ""),
+        is_higher_better={HIGHER: True, LOWER: False}.get(kw.get("direction", ""), None),
+        min_value=kw.get("min"), max_value=kw.get("max"), is_required=False,
+    )
+    if code in COACH_SCORED_CODES:  # kind / counting / direction of these belong to seed_metric_kinds
+        for f in ("metric_kind", "counts_in_score", "interpretation_direction", "is_higher_better"):
+            values.pop(f)
+    seed_set(obj, values)
+    obj.save()
     return obj
 
 
@@ -320,10 +326,9 @@ def seed_mtq(apps):
     renamed = 0
     for suffix, name in MTQ_FACTOR_NAMES.items():
         m = Metric.objects.filter(code=f"{MTQ_PREFIX}-{suffix}").first()
-        if m and (m.name != name or m.label != name):
-            m.name = m.label = name
+        if m:
+            renamed += bool(seed_set(m, {"name": name, "label": name}))
             m.save()
-            renamed += 1
     added = 0
     for c in MTQ_CS:
         proto = Protocol.objects.filter(code=f"{MTQ_PREFIX}-{c}").first()
@@ -338,8 +343,10 @@ def seed_mtq(apps):
         )
         added += made
     mtq = Metric.objects.filter(protocol__framework__name=MTQ_FW)
-    mtq.update(units="STEN", min_value=Decimal("1"), max_value=Decimal("10"),
-               metric_kind="assessment", counts_in_score=False)
+    for m in mtq:
+        # kind and counts_in_score are owned by seed_metric_kinds (it already classified every MTQ metric)
+        seed_set(m, {"units": "STEN", "min_value": Decimal("1"), "max_value": Decimal("10")})
+        m.save()
     Value.objects.filter(metric_definition__in=mtq, units="Scale (1-10)").update(units="STEN")
     return {"renamed": renamed, "c_scores_added": added, "mtq_metrics": mtq.count()}
 

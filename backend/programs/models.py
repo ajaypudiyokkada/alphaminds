@@ -13,6 +13,7 @@ from django.core.validators import FileExtensionValidator
 from django.db import models
 
 from core.models import TimeStampedActiveModel
+from core.seeding import PreserveSeedRecord
 from core.storage import private_storage
 
 
@@ -101,7 +102,7 @@ class GoalStatusChoices(models.TextChoices):
 
 # ── Program Template (master data) ───────────────────────────────────────────
 
-class ProgramTemplate(TimeStampedActiveModel):
+class ProgramTemplate(PreserveSeedRecord, TimeStampedActiveModel):
     tier = models.CharField(max_length=20, choices=ProgramTierChoices.choices, db_index=True)
     name = models.CharField(max_length=255)
     program_type = models.CharField(
