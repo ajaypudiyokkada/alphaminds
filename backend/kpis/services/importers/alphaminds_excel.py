@@ -347,7 +347,8 @@ class AlphaMindsExcelImporter:
             enrollment = self._get_or_create_enrollment(athlete, center, sport, row)
 
             protocol = KPIProtocol.objects.filter(
-                framework__domain__name=domain_name,
+                # match on the stable code: the pillars were renamed to the website names (see docs/METHOD.md)
+                framework__domain__code=self._slug(domain_name),
                 framework__name=framework_name,
                 name=protocol_name,
             ).first()

@@ -1,8 +1,4 @@
-from datetime import date
-
-from django.contrib import admin, messages
-from django.shortcuts import redirect
-from django.urls import reverse
+from django.contrib import admin
 
 from .forms import AssessmentMetricValueAdminForm, AssessmentSessionAdminForm
 from .models import AssessmentMetricValue, AssessmentSession, MetricChangeLog
@@ -35,7 +31,6 @@ class AssessmentMetricValueInline(admin.TabularInline):
 @admin.register(AssessmentSession)
 class AssessmentSessionAdmin(admin.ModelAdmin):
     form = AssessmentSessionAdminForm
-    actions = ["create_program_from_mtq"]
 
     list_display = (
         "session_uuid",
@@ -185,54 +180,6 @@ class AssessmentSessionAdmin(admin.ModelAdmin):
                 request,
                 f"{created_count} metric value row(s) auto-created from the selected protocol.",
             )
-
-    @admin.action(description="Create program from MTQ result")
-    def create_program_from_mtq(self, request, queryset):
-        from programs.models import Program, ProgramTemplate
-        from programs.services.mtq_engine import compute_mtq_total, get_mtq_scores, recommend_program_type
-
-        if queryset.count() != 1:
-            self.message_user(request, "Select exactly one MTQ assessment session.", level=messages.ERROR)
-            return
-
-        session = queryset.first()
-        scores = get_mtq_scores(session)
-        total = compute_mtq_total(scores)
-
-        if total is None:
-            self.message_user(request, "No MTQ metric values found in this session.", level=messages.ERROR)
-            return
-
-        rec_type = recommend_program_type(total)
-        template = ProgramTemplate.objects.filter(program_type=rec_type).first()
-
-        if not template:
-            self.message_user(
-                request,
-                f"No ProgramTemplate configured for '{rec_type}'. Create one first.",
-                level=messages.ERROR,
-            )
-            return
-
-        program = Program.objects.create(
-            athlete=session.athlete,
-            enrollment=session.enrollment,
-            template=template,
-            mtq_session=session,
-            program_type=rec_type,
-            start_date=date.today(),
-            mtq_total_score=total,
-            status="draft",
-        )
-        created = program.generate_sessions()
-
-        self.message_user(
-            request,
-            f"Program created: {template.name} (MTQ={total}) with {created} sessions. "
-            f"Review and activate it.",
-            level=messages.SUCCESS,
-        )
-        return redirect(reverse("admin:programs_program_change", args=[program.pk]))
 
 
 class AssessmentMetricValueInline(admin.TabularInline):

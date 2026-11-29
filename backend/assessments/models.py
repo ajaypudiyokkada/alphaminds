@@ -52,6 +52,14 @@ class AssessmentSession(TimeStampedActiveModel):
         on_delete=models.PROTECT,
         related_name="assessment_sessions",
     )
+    # The visit this assessment was done in. One visit (ProgramSession) can hold many assessments.
+    program_session = models.ForeignKey(
+        "programs.ProgramSession",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assessment_sessions",
+    )
     assessed_on = models.DateTimeField(db_index=True)
     status = models.CharField(
         max_length=30,

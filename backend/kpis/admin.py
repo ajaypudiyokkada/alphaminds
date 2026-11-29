@@ -35,9 +35,9 @@ class MetricDefinitionInline(admin.TabularInline):
 
 @admin.register(KPIDomain)
 class KPIDomainAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "display_order", "is_active", "created_at")
+    list_display = ("name", "slug", "code", "display_order", "is_active", "created_at")
     list_filter = ("is_active", "created_at")
-    search_fields = ("name", "code", "description")
+    search_fields = ("name", "code", "slug", "description")
     ordering = ("display_order", "name")
     readonly_fields = ("created_at", "updated_at")
     inlines = [KPIFrameworkInline]
@@ -47,6 +47,7 @@ class KPIDomainAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "name",
+                    "slug",
                     "code",
                     "display_order",
                     "description",
@@ -176,14 +177,18 @@ class MetricDefinitionAdmin(admin.ModelAdmin):
         "protocol",
         "value_data_type",
         "units",
-        "importance",
-        "is_required",
-        "is_higher_better",
+        "metric_kind",
+        "counts_in_score",
+        "interpretation_direction",
+        "score_weight",
         "display_order",
         "is_active",
     )
     list_filter = (
         "protocol__framework__domain",
+        "metric_kind",
+        "counts_in_score",
+        "interpretation_direction",
         "protocol__framework",
         "protocol",
         "value_data_type",
@@ -227,6 +232,9 @@ class MetricDefinitionAdmin(admin.ModelAdmin):
                     "units",
                     "importance",
                     "interpretation_direction",
+                    "metric_kind",
+                    "counts_in_score",
+                    "score_weight",
                     "min_value",
                     "max_value",
                     "allowed_text_values",

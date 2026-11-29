@@ -39,6 +39,13 @@ class InterpretationDirectionChoices(models.TextChoices):
     SUBJECTIVE = "subjective", "Subjective"
 
 
+class MetricKindChoices(models.TextChoices):
+    """What a metric records. Only `assessment` metrics feed the pillar scores."""
+    ASSESSMENT = "assessment", "Assessment"      # a measured performance result
+    TRAINING = "training", "Training"            # practice volume (minutes, hours, drill results)
+    APPLICATION = "application", "Application"   # coach / athlete ratings of using the skill in real life
+
+
 class AssessmentSessionStatusChoices(models.TextChoices):
     DRAFT = "draft", "Draft"
     BOOKED = "booked", "Booked"
