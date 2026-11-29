@@ -2,7 +2,7 @@
 
 For the sport-psychology / performance expert. Plain language, no code. Please mark anything that is wrong or missing and send it back; the numbers below can be changed in a few minutes.
 
-**How it works in one paragraph.** An Elite athlete goes through a repeating cycle: **assess** (as many visits as it takes until every required test is done) -> **set goals** -> **plan** -> **train week by week** -> **re-assess**. The first full set of tests is the athlete's **baseline**. Each pillar then gets a **score from 0 to 100** built only from the *test results* listed under "What counts in the score" (training minutes and coach/self ratings are kept but do not count, except the Social Connectedness coach ratings). If a result is "lower is better" (a time, a mistake), it is flipped so that a better athlete always scores higher. Every counted result currently has the **same weight**.
+**How it works in one paragraph.** An Elite athlete goes through a repeating cycle: **assess** (as many visits as it takes until every required test is done) -> **set goals** -> **plan** -> **train week by week** -> **re-assess**. The first full set of tests is the athlete's **baseline**. Each pillar except Personality Growth (a profile, not a score) then gets a **progress indicator from 0 to 100** built only from the *test results* listed under "What counts in the score" (training minutes and coach/self ratings are kept but do not count, except the Social Connectedness coach ratings). If a result is "lower is better" (a time, a mistake), it is flipped so that a better athlete always scores higher. Every counted result currently has the **same weight**.
 
 *These tables were generated from the system on 29 Nov 2026. `python manage.py seed_method --report` shows the live state.*
 
@@ -10,7 +10,7 @@ For the sport-psychology / performance expert. Plain language, no code. Please m
 
 | Pillar | Baseline tests | Results that count | Tracked, not counted (training) | Tracked, not counted (other) |
 |---|---|---|---|---|
-| Personality Growth | 8 | 8 | 0 | 16 |
+| Personality Growth | 4 (MTQ) | profile, not scored | 0 | 20 |
 | Cognitive Performance | 14 | 57 | 14 | 54 |
 | Emotional Regulation | 8 | 12 | 48 | 9 |
 | Adaptability & Resilience | 5 | 30 | 14 | 34 |
@@ -18,31 +18,27 @@ For the sport-psychology / performance expert. Plain language, no code. Please m
 
 ## 2. Personality Growth
 
-**Baseline tests** (all must be completed before goal setting)
+Personality Growth is **not turned into a 0-100 score**. Elite athletes get an **MTQPlus profile** (STEN 1 to 10); Basic and Intermediate athletes get a **personality type profile** (16 types). Decision D-019.
+
+**Baseline tests, Elite** (all must be completed before interpretation)
 
 | Test | Area |
 |---|---|
-| Commitment | MTQ Assessment |
-| Control | MTQ Assessment |
-| Challenge | MTQ Assessment |
-| Confidence | MTQ Assessment |
-| Energy Orientation | Myers-Briggs Type Indicator |
-| Information Processing | Myers-Briggs Type Indicator |
-| Decision-Making | Myers-Briggs Type Indicator |
-| Lifestyle Approach | Myers-Briggs Type Indicator |
+| Commitment | MTQPlus (4 Cs) |
+| Control | MTQPlus (4 Cs) |
+| Challenge | MTQPlus (4 Cs) |
+| Confidence | MTQPlus (4 Cs) |
 
-**What counts in the pillar score**
+**MTQPlus structure as stored** (all values STEN, 1 to 10): Overall Mental Toughness; the 4 Cs (Control, Commitment, Challenge, Confidence), each with its own C score; and 8 factors:
 
-| Test | Results that count (and which way is better) |
+| C | Factors |
 |---|---|
-| Commitment (MTQ Assessment) | Achievement Orientation (higher is better); Goal Orientation (higher is better) |
-| Confidence (MTQ Assessment) | Confidence (Abilities) (higher is better); Confidence (Interpersonal) (higher is better) |
-| Control (MTQ Assessment) | Control (Life) (higher is better); Control (Self) (higher is better) |
-| Challenge (MTQ Assessment) | Learning Orientation (higher is better); Risk Orientation (higher is better) |
+| Control | Life Control, Emotional Control |
+| Commitment | Goal Orientation, Achievement Orientation |
+| Challenge | Risk Orientation, Learning Orientation |
+| Confidence | Confidence in Abilities, Interpersonal Confidence |
 
-**Tracked as training (practice volume or drills, never scored)**
-
-None.
+**Basic / Intermediate (draft, pending you):** the personality type profile (4 pairs: Energy Orientation, Information Processing, Decision-Making, Lifestyle Approach). For Basic it is optional and never blocks a step.
 
 ## 3. Cognitive Performance
 
@@ -183,7 +179,7 @@ None.
 - **Assessment** = a measured result of how the athlete performs (a time, an accuracy, a memory span). Only these can count in a score.
 - **Training** = how much the athlete practised, or the output of a practice drill (minutes, hours, meditation sessions, eye drills, Mental HIIT drills, practice quizzes).
 - **Application** = ratings of how well the athlete uses the skill in real life: coach rating 1-10, athlete self-rating 1-10, notes. (Social Connectedness also has Teamwork 1-10, community / scenario sessions and nature activities.) The **coach rating and Teamwork** for Social Connectedness count towards its score because that pillar has no tests; everything else here does not.
-- Some assessment values are **kept but not counted** on purpose: individual attempts, test settings (number of PODs, variant, speed), values that are computed from other values (MTQ overall, Vision Edge, best/worst reaction time), distance buckets in the Motion Prediction test, descriptive text (instrument name, music type), and Myers-Briggs (a type, not a score).
+- Some assessment values are **kept but not counted** on purpose: individual attempts, test settings (number of PODs, variant, speed), values that are computed from other values (MTQ overall, Vision Edge, best/worst reaction time), distance buckets in the Motion Prediction test, descriptive text (instrument name, music type), the personality type profile (a type, not a score) and all MTQ values (a profile, not a score).
 
 ## 8. Open questions for you
 
@@ -193,7 +189,7 @@ None.
 
 3. **Weights.** Every counted result has the same weight (1) inside its pillar, and the five pillars are separate scores. Should any test count more (for example the MTQ sub-scales, or reaction time)? Should there be one overall score?
 
-4. **Baseline tests per pillar.** Are the lists in sections 2 to 6 the right minimum for a baseline? In particular: Adaptability & Resilience has only 4 intuition games and Physical Balance; Personality Growth requires the four Myers-Briggs protocols although they are not scored; the three reaction-time tests all count.
+4. **Baseline tests per pillar.** Are the lists in sections 2 to 6 the right minimum for a baseline? In particular: Adaptability & Resilience has only 4 intuition games and Physical Balance; Personality Growth (Elite) now needs only the four MTQ protocols; the three reaction-time tests all count.
 
 5. **Logic activities (crossword, word search, sudoku, chess, puzzles).** We now store their time, mistakes, hints used, word count and score as numbers. We **assumed minutes** for times (and seconds for the balance hold time). Please confirm the units. The activity **Level** is stored but not counted because we treat it as the difficulty chosen, not a result. Is a higher level a better result? We also do not know what "Completed" (crossword) and "Completion" (puzzles) hold (yes/no, a percentage, a label?), so those stay as text and are not counted.
 
@@ -206,4 +202,12 @@ None.
 9. **Values that are computed from others.** MTQ Overall and Vision Edge are *not* counted because they are made from the sub-scales that do count (counting both would double count). Best / worst reaction time, per-maze steps and times, and the Motion Prediction distance buckets are also left out for the same reason. Agree?
 
 10. **Motion Prediction: Average Error.** Was stored as "higher is better"; we corrected it to **lower is better** (it is an error in pixels). Please confirm.
+
+11. **MTQPlus structure check.** We store Overall Mental Toughness, the four Cs (each with a C score) and eight factors, all as STEN 1 to 10: Control = Life Control + Emotional Control; Commitment = Goal Orientation + Achievement Orientation; Challenge = Risk Orientation + Learning Orientation; Confidence = Confidence in Abilities + Interpersonal Confidence. Please check this mapping against the MTQPlus report you use.
+
+12. **Athlete summary approval.** Who writes the summary, who approves it (the same person or a second one), and may an approved summary be edited afterwards? Today a coach writes it as a draft and an approver sets it to approved; athletes only ever see approved summaries.
+
+13. **Report access.** MTQ reports (assessor, coaching, development) are private: only staff of the athlete's centre and administrators can download them, every download is logged, and athletes never see the files. Is that right, or should the athlete receive any report (for example the development report)? How long should reports be kept?
+
+14. **Draft content.** The default cycle length (12 weeks, 2 sessions a week), the baseline tests for pillars 2 to 5 and everything for Basic and Intermediate are marked "draft, pending SME" and are never shown to athletes as official.
 

@@ -6,18 +6,16 @@ Does nothing on an empty KPI table, so it cannot collide with a data dump loaded
 # The proposed Elite baseline: every protocol a complete baseline needs, per pillar.
 # The number of assessment VISITS is deliberately not fixed anywhere: the baseline is complete when every
 # protocol listed here has a completed assessment, however many visits that takes.
+# Draft - pending SME: pillars 2 to 5.
 # Not listed on purpose: MTQ "Overall" (derived from the sub-scales), SMART Goal (done in goal setting),
 # meditation and eye drills (training), Application ratings (collected during training).
 ELITE_BASELINE_REQUIREMENTS = {
+    # D-019: Elite personality = AQR MTQPlus only (the 4 Cs; Overall is derived from them).
     "personality-growth": [
         "identity-purpose-mtq-assessment-commitment",
         "identity-purpose-mtq-assessment-control",
         "identity-purpose-mtq-assessment-challenge",
         "identity-purpose-mtq-assessment-confidence",
-        "identity-purpose-myers-briggs-type-indicator-energy-orientation",
-        "identity-purpose-myers-briggs-type-indicator-information-processing",
-        "identity-purpose-myers-briggs-type-indicator-decision-making",
-        "identity-purpose-myers-briggs-type-indicator-lifestyle-approach",
     ],
     "cognitive-performance": [
         "cognitive-performance-cognitive-vision-visualedge",
@@ -56,14 +54,43 @@ ELITE_BASELINE_REQUIREMENTS = {
     "social-connectedness": [],
 }
 
+def elite_requirements():
+    return {slug: {"protocols": list(codes), "optional": False} for slug, codes in ELITE_BASELINE_REQUIREMENTS.items()}
+
+
 ELITE_CYCLE_PLAN = {
     "cycle_weeks": 12,
     "sessions_per_week": 2,
     "phase_weeks": {"develop": 7, "apply": 4, "reassess": 1},
     "assess_visits": None,
+    "status": "draft - pending SME",
     "note": "A starting point only; the coach adjusts it per athlete. The number of assessment visits is not "
             "fixed: the baseline is complete when every required protocol has a completed assessment.",
 }
+
+# D-019: Basic and Intermediate use the 16-type personality profile (called "Personality type profile" to users).
+TYPE_PROFILE_PROTOCOLS = [
+    "identity-purpose-myers-briggs-type-indicator-energy-orientation",
+    "identity-purpose-myers-briggs-type-indicator-information-processing",
+    "identity-purpose-myers-briggs-type-indicator-decision-making",
+    "identity-purpose-myers-briggs-type-indicator-lifestyle-approach",
+]
+OTHER_PILLARS = ["cognitive-performance", "emotional-regulation", "adaptability-resilience", "social-connectedness"]
+
+# Draft templates, all pending the SME. Durations are placeholders (the field is required).
+LOWER_TIERS = {
+    "intermediate": dict(name="AlphaMinds Intermediate Program", optional=False, weeks=12, per_week=1),
+    "basic": dict(name="AlphaMinds Basic Program", optional=True, weeks=4, per_week=1),
+}
+
+
+def requirements_for(personality, optional=False):
+    """Requirements in the stored shape. Pillars with nothing chosen yet are empty (pending SME)."""
+    out = {"personality-growth": {"protocols": list(personality), "optional": optional}}
+    for slug in OTHER_PILLARS:
+        out[slug] = {"protocols": [], "optional": False}
+    return out
+
 
 # Old MTQ-driven templates: kept (nothing references them) but switched off.
 LEGACY_TEMPLATES = {
@@ -98,12 +125,28 @@ def seed_programs(apps):
     )
     elite.duration_weeks = ELITE_CYCLE_PLAN["cycle_weeks"]
     elite.sessions_per_week = ELITE_CYCLE_PLAN["sessions_per_week"]
-    elite.baseline_requirements = ELITE_BASELINE_REQUIREMENTS
+    elite.baseline_requirements = elite_requirements()
+    elite.review_status = "draft_pending_sme"
     elite.default_cycle_plan = ELITE_CYCLE_PLAN
     elite.is_active = True
     elite.save()
     codes = [c for codes in ELITE_BASELINE_REQUIREMENTS.values() for c in codes]
     found = list(Protocol.objects.filter(code__in=codes))
     elite.protocols.set(found)
+
+    # Basic / Intermediate: draft templates with the personality type profile; other pillars pending SME.
+    for tier, cfg in LOWER_TIERS.items():
+        t, _ = Template.objects.get_or_create(
+            tier=tier, name=cfg["name"], defaults=dict(duration_weeks=cfg["weeks"], sessions_per_week=cfg["per_week"]),
+        )
+        t.program_type = "draft - pending SME"
+        t.description = ("Draft, pending the SME. Personality is assessed with the personality type profile; "
+                         "the other pillars are not defined yet.")
+        t.baseline_requirements = requirements_for(TYPE_PROFILE_PROTOCOLS, optional=cfg["optional"])
+        t.default_cycle_plan = {"status": "draft - pending SME"}
+        t.review_status = "draft_pending_sme"
+        t.is_active = False
+        t.save()
+        t.protocols.set(Protocol.objects.filter(code__in=TYPE_PROFILE_PROTOCOLS))
     return {"elite_created": created, "legacy_templates": legacy,
             "protocols_linked": len(found), "protocols_missing": sorted(set(codes) - {p.code for p in found})}

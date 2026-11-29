@@ -5,6 +5,7 @@ from django.shortcuts import redirect
 from django.templatetags.static import static
 from django.urls import include, path
 
+import programs.views as program_views
 from frontend.auth_views import SiteLoginView, SiteLogoutView
 from frontend.sitemaps import sitemaps
 from frontend.views import robots_txt
@@ -26,6 +27,7 @@ urlpatterns = [
     path("login/", SiteLoginView.as_view()),
     path("accounts/logout/", SiteLogoutView.as_view(), name="logout"),
     path("accounts/", include("django.contrib.auth.urls")),
+    path("staff/reports/<int:report_id>/download/", program_views.download_report, name="report_download"),
     path("api/v1/", include("api.urls")),
 ]
 

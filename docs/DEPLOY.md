@@ -207,3 +207,24 @@ Never run `docker compose --env-file backend/.env down -v` unless you intend to 
 
 - HSTS: once HTTPS is confirmed stable, add `add_header Strict-Transport-Security "max-age=31536000" always;` in the nginx 443 block (or set `SECURE_HSTS_SECONDS` in settings).
 - Email uses the console backend; configure SMTP in `settings.py` before relying on password-reset or enquiry mails.
+
+## Private file storage (MTQ reports)
+
+Uploaded MTQ report PDFs are stored in `PRIVATE_MEDIA_ROOT`, outside static and media, with random file names. No URL
+maps to the folder; files are only read through `/staff/reports/<id>/download/` (permission-checked and logged).
+
+On the server:
+
+1. `docker-compose.yml` already mounts the named volume `alphaminds_private_media` at `/app/private_media` and sets
+   `PRIVATE_MEDIA_ROOT=/app/private_media`. Without the volume, reports are lost on every rebuild.
+2. **Do not** point nginx (or WhiteNoise) at this folder, and do not add it to `MEDIA`/`STATIC` settings. nginx only
+   proxies to `127.0.0.1:8010`; keep it that way.
+3. In the nginx server block set `client_max_body_size 12m;` (reports are up to 10 MB; the default 1 MB rejects them)
+   and reload nginx. If gunicorn times out on slow uploads, raise `--timeout` above the default 30 s.
+4. The directory must be writable by the container user (the image runs as root, so a named volume works as is). If you
+   use a host folder instead, `chown` it to match and keep it `chmod 700`.
+5. **Back it up** together with the database, for example:
+   `docker run --rm -v alphaminds_private_media:/d -v "$PWD":/b alpine tar czf /b/private_media_$(date +%F).tgz -C /d .`
+   The files contain personal data: store the archive encrypted and never in git.
+6. Local development uses `backend/private_media/` (git-ignored) when `PRIVATE_MEDIA_ROOT` is not set.
+

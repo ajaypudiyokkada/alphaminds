@@ -1,3 +1,4 @@
+from django.core.files.storage import FileSystemStorage
 from whitenoise.storage import CompressedManifestStaticFilesStorage
 
 
@@ -23,3 +24,25 @@ class LenientManifestStaticFilesStorage(CompressedManifestStaticFilesStorage):
         from django.contrib.staticfiles.storage import StaticFilesStorage
 
         return StaticFilesStorage.url(self, name)
+
+
+class PrivateFileSystemStorage(FileSystemStorage):
+    """Files that must never be reachable by URL (MTQ reports).
+
+    Rooted at settings.PRIVATE_MEDIA_ROOT, which is outside STATIC and MEDIA, and `base_url` is None so
+    `.url` raises: the only way to read a file is a view that checks permission and streams it.
+    """
+
+    def __init__(self, *args, **kwargs):
+        from django.conf import settings
+
+        super().__init__(location=str(settings.PRIVATE_MEDIA_ROOT), base_url=None)
+
+    def url(self, name):
+        raise ValueError("Private files have no URL; serve them through a permission-checked view.")
+
+    def deconstruct(self):  # keeps migrations free of machine-specific paths
+        return ("core.storage.PrivateFileSystemStorage", [], {})
+
+
+private_storage = PrivateFileSystemStorage()

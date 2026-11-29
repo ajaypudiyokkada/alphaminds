@@ -45,6 +45,7 @@ class AthleteEnrollmentInline(admin.TabularInline):
         "start_date",
         "end_date",
         "batch_name",
+        "participation_format",
         "is_active",
     )
 

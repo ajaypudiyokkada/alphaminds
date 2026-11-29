@@ -1,5 +1,9 @@
 # The AlphaMinds Method
 
+> **Source of truth for the methodology:** [`ALPHAMINDS_INFORMATION_REPOSITORY_v1.0.md`](ALPHAMINDS_INFORMATION_REPOSITORY_v1.0.md).
+> This page describes how the code implements it. Decision **D-019** (below) is recorded here and is to be added to the
+> repository in its next version.
+
 The Elite athlete program is a cycle that repeats. This page is the reference for the cycle, the rules
 that move it forward, where each piece of data lives, and how the pillar score works. The code is in
 `backend/programs/` (models, `services/cycles.py`) and `backend/kpis/services/method_kpis.py`.
@@ -8,18 +12,21 @@ that move it forward, where each piece of data lives, and how the pillar score w
 
 | # | Stage (`ProgramCycle.stage`) | What happens |
 |---|---|---|
-| 1 | **Assess** (`assessing`) | As many visits as needed until every required assessment across all 5 pillars is completed. The result is the athlete's baseline AlphaMinds scores. |
-| 2 | **Goal setting** (`goal_setting`) | Short- and long-term SMART goals, based on the baseline. |
+| 1 | **Assess** (`assessing`) | As many visits as needed until every required assessment across all 5 pillars is completed. The result is the athlete's baseline. |
+| 1b | **Interpretation** (`interpretation`, **Elite only**) | MTQ reports are uploaded and a coach writes the athlete summary; it must be approved before goal setting. Basic and Intermediate skip this stage. |
+| 2 | **Goal setting** (`goal_setting`) | Short- and long-term SMART goals (`AthleteGoal`), plus the GROW notes on the cycle (`grow_goal`, `grow_reality`, `grow_options`, `grow_way_forward`). |
 | 3 | **Program** (`planning`) | A personalised plan: focus pillars and drills, built from the goals and the baseline. |
 | 4 | **Calendar** (`in_training`) | Training sessions (Develop / Apply) scheduled week by week. |
 | 5 | **Re-assess** (`reassessing`) | Repeat the assessments, compare with the baseline, review the goals, start the next cycle. |
 
-After re-assessment the cycle is `completed` and the next cycle opens at **goal setting**. The
+After re-assessment **and a progress review** the cycle is `completed` and the next cycle opens (Elite: at **interpretation**; other tiers: at **goal setting**). The
 re-assessment of one cycle **is** the baseline of the next, so nothing is tested twice
 (`ProgramCycle.baseline_source` points at the previous cycle).
 
-**MTQ48 is one Assess test.** Its sub-scales feed the Personality Growth pillar. It does **not** decide the
-program: the old MTQ score to program recommendation was removed.
+**Personality assessment by tier (D-019).** Elite uses the AQR **MTQPlus** (paid, the gold standard). Basic and
+Intermediate use the **16-type personality profile** as the fallback. In anything athletes read, call it
+**"Personality type profile"**, not "MBTI". MTQ does **not** decide the program: the old MTQ score to program
+recommendation was removed.
 
 The number of assessment visits is never fixed. The baseline is complete when every protocol required by
 the program template has a completed assessment, however many visits that takes.
@@ -31,11 +38,15 @@ the stage field is read-only everywhere else).
 
 | Move to | Allowed only when |
 |---|---|
-| `goal_setting` | Every protocol in the template's `baseline_requirements` has a completed assessment. |
+| `interpretation` (Elite) | The baseline is complete. |
+| `goal_setting` | Every protocol of every **non-optional** pillar in the template's `baseline_requirements` has a completed assessment, **and (Elite) the cycle's `AthleteSummary` is approved**. Non-Elite tiers go straight from `assessing`. |
 | `planning` | The cycle has at least 1 **active short-term** and 1 **active long-term** goal. |
 | `in_training` | The calendar has sessions (develop or apply, not cancelled). |
 | `reassessing` | Only from `in_training`. |
-| `completed` (`complete_cycle`) | Every required protocol has been re-assessed during this cycle. Closes the cycle, opens the next at `goal_setting` with this re-assessment as its baseline, and carries goals forward. |
+| `completed` (`complete_cycle`) | Every required protocol has been re-assessed during this cycle **and a `CycleReview` exists** (re-testing alone is never the only evidence of progress). Closes the cycle, opens the next one (Elite at `interpretation`, others at `goal_setting`) with this re-assessment as its baseline, and carries goals forward. If the review's decision is *complete the program*, the program is closed instead and no next cycle opens. |
+
+`baseline_requirements` is stored as `{pillar_slug: {"protocols": [codes], "optional": bool}}`. An **optional**
+pillar (Basic personality) is still listed on the checklist but never blocks a stage.
 
 A "completed assessment" is an `AssessmentSession` of the athlete with status `completed` or `published`
 (drafts and cancelled ones do not count), linked to a `ProgramSession` of the right cycle and phase.
@@ -64,6 +75,10 @@ history stays intact. Achieved and dropped goals are not carried.
 | One turn of the Method | `ProgramCycle`: number, stage, dates, focus pillars, plan notes, baseline source | transactional |
 | A scheduled visit | `ProgramSession`: cycle, phase (assess / develop / apply / reassess), planned protocols | transactional |
 | Measurements (raw) | `AssessmentSession` (many per visit, via `program_session`) and `AssessmentMetricValue` | event |
+| MTQ report PDFs | `CycleReport`: cycle, type (assessor / coaching / development), private file; `ReportDownloadLog` | transactional |
+| Athlete summary | `AthleteSummary`: one per cycle: strengths, response cycle, priorities, up to 3 growth inhibitors, action framework (Notice / Choose / Reinforce), draft or approved | transactional |
+| Progress review | `CycleReview`: one per cycle: coach observations, sporting application, athlete reflection, ratings summary, decision | transactional |
+| Participation format | `AthleteEnrollment.participation_format` (conventional, walk-in, travelling). Separate from the tier; no rules attached yet | master-ish |
 | SMART goals | `AthleteGoal`: cycle, pillar, term, S/M/A/R/T fields, status, `carried_from` | transactional |
 | Scores, trends | derived tables / services (Step 2), never stored on the raw tables | derived |
 
@@ -93,11 +108,15 @@ are built from them and the Excel importer looks them up.
 | `training` | Practice volume or a drill (minutes, hours, meditation sessions, eye drills, Mental HIIT) | Never |
 | `application` | Coach / athlete ratings of using the skill (1 to 10), counts of community and nature sessions | Never (see Social Connectedness below) |
 
-**Pillar score (built in Step 2):** 0 to 100 per pillar, from `assessment` metrics with
+**Personality Growth is not scored.** It is shown as an **MTQ profile** (Elite: Overall, the 4 Cs, the 8 factors, all
+STEN 1 to 10) or a **type profile** (Basic / Intermediate). All its metrics have `counts_in_score = False`.
+
+**Progress indicator (built in a later step):** the other four pillars get a 0 to 100 *progress indicator*. It is
+never called an ability score, and no single score represents the athlete. It is built from `assessment` metrics with
 `counts_in_score = True` only, each weighted by `score_weight`, with lower-is-better metrics flipped.
-`counts_in_score` is `False` for training and application metrics (except the two Social coach ratings above), for supporting raw values (individual
+`counts_in_score` is `False` for training and application metrics (except the two Social coach ratings above), for the whole of Personality Growth, for supporting raw values (individual
 attempts, settings such as Number of PODs, Variant, Motion Type, Speed Variant), for overall values
-computed from sub-scores (MTQ Overall, Vision Edge), for subjective tests (MBTI) and for anything whose
+computed from sub-scores (MTQ Overall, Vision Edge), for the type profile and for anything whose
 direction or data type is unclear (FastPacedFactCheck True / False Count are pending the expert). Those are
 reported by `manage.py seed_method --report`. The questions for the expert are in `docs/SME_REVIEW.md`.
 `score_weight` defaults to 1 (the `importance` column holds other text in the current data, so it cannot
@@ -117,7 +136,35 @@ Game **Level** metrics have a direction (higher is better) but do not count (tre
 1 to 10, Athlete self-rating 1 to 10 and Notes). Social Connectedness also has Teamwork (coach, 1 to 10),
 Community / scenario sessions (count) and Nature activities (count).
 
-## 6. Deploying this data
+## 6. MTQPlus data
+
+All MTQ metrics are STEN: unit `STEN`, min 1, max 10, checked when a value is captured (the capture form and
+`AssessmentMetricValue.clean`). Structure: **Overall Mental Toughness**; the **4 Cs** (Control, Commitment, Challenge,
+Confidence), each with a "(C score)" metric; the **8 factors** (Life Control, Emotional Control, Goal Orientation,
+Achievement Orientation, Risk Orientation, Learning Orientation, Confidence in Abilities, Interpersonal Confidence).
+Existing metric codes were not changed ("Control (Self)" is now "Emotional Control"). `manage.py seed_method --report`
+prints the structure as stored.
+
+## 7. Interpretation, reports and the summary (Elite)
+
+* **Reports** (`CycleReport`): PDF only, 10 MB at most, type assessor / coaching / development. Stored under
+  `PRIVATE_MEDIA_ROOT` (not static, not media: no URL exists). Read only through
+  `/staff/reports/<id>/download/`, which allows superusers and staff of a centre with an active enrolment of the
+  athlete; athletes get 403 and anonymous users go to the login page. Every download is written to
+  `ReportDownloadLog` (who, when, IP). Files are saved under a random name.
+* **Summary** (`AthleteSummary`): athletes may see it only when `status = approved`
+  (`AthleteSummary.objects.visible_to_athlete()`).
+* **Draft content:** the default cycle length, the baseline for pillars 2 to 5 and everything for Basic and
+  Intermediate are **draft, pending SME** (`ProgramTemplate.review_status`, shown in the admin). They are never
+  shown to athletes as official.
+
+## 8. Decisions
+
+| ID | Decision |
+|---|---|
+| D-019 | Personality assessment by tier: Elite = AQR MTQPlus; Basic and Intermediate = 16-type personality profile (labelled "Personality type profile"). To be added to the repository in its next version. |
+
+## 9. Deploying this data
 
 Existing databases get everything through migrations. On a **fresh** database the migrations run on an empty
 table, so after loading the data dump run the seed once (it is safe to repeat):

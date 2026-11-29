@@ -8,9 +8,12 @@ Stage rules live in programs/services/cycles.py, not in views or models.
 from __future__ import annotations
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import models
 
 from core.models import TimeStampedActiveModel
+from core.storage import private_storage
 
 
 class ProgramTierChoices(models.TextChoices):
@@ -28,6 +31,7 @@ class ProgramStatusChoices(models.TextChoices):
 
 class CycleStageChoices(models.TextChoices):
     ASSESSING = "assessing", "1. Assess"
+    INTERPRETATION = "interpretation", "1b. Interpretation (Elite)"
     GOAL_SETTING = "goal_setting", "2. Goal setting"
     PLANNING = "planning", "3. Program"
     IN_TRAINING = "in_training", "4. Calendar (in training)"
@@ -37,6 +41,13 @@ class CycleStageChoices(models.TextChoices):
 
 # Order of the stages; a cycle only ever moves to the next one.
 CYCLE_STAGE_ORDER = [c.value for c in CycleStageChoices]
+
+
+def stage_order(tier):
+    """Stages a cycle of this tier goes through. Only Elite has the interpretation stage."""
+    if tier == ProgramTierChoices.ELITE:
+        return CYCLE_STAGE_ORDER
+    return [s for s in CYCLE_STAGE_ORDER if s != CycleStageChoices.INTERPRETATION]
 
 
 class SessionPhaseChoices(models.TextChoices):
@@ -51,6 +62,28 @@ class ProgramSessionStatusChoices(models.TextChoices):
     COMPLETED = "completed", "Completed"
     CANCELLED = "cancelled", "Cancelled"
     NO_SHOW = "no_show", "No Show"
+
+
+class ReportTypeChoices(models.TextChoices):
+    ASSESSOR = "assessor", "Assessor report"
+    COACHING = "coaching", "Coaching report"
+    DEVELOPMENT = "development", "Development report"
+
+
+class SummaryStatusChoices(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    APPROVED = "approved", "Approved"
+
+
+class ReviewDecisionChoices(models.TextChoices):
+    CONTINUE = "continue", "Continue"
+    ADJUST = "adjust", "Adjust the plan"
+    COMPLETE = "complete_program", "Complete the program"
+
+
+class TemplateReviewStatus(models.TextChoices):
+    DRAFT = "draft_pending_sme", "Draft: pending SME"
+    CONFIRMED = "confirmed", "Confirmed by SME"
 
 
 class GoalTermChoices(models.TextChoices):
@@ -86,12 +119,18 @@ class ProgramTemplate(TimeStampedActiveModel):
     )
     baseline_requirements = models.JSONField(
         default=dict, blank=True,
-        help_text="{pillar_slug: [protocol codes]}: the baseline is complete when every one has a completed "
-                  "assessment, however many visits that takes.",
+        help_text="{pillar_slug: {'protocols': [codes], 'optional': bool}}: the baseline is complete when every "
+                  "protocol of every non-optional pillar has a completed assessment, however many visits that "
+                  "takes. An optional pillar never blocks a stage.",
     )
     default_cycle_plan = models.JSONField(
         default=dict, blank=True,
         help_text="Suggested weeks / sessions per cycle. A starting point only; the coach adjusts it.",
+    )
+    review_status = models.CharField(
+        max_length=20, choices=TemplateReviewStatus.choices, default=TemplateReviewStatus.DRAFT,
+        help_text="Draft templates are never shown to athletes as official. Elite: default cycle length and the "
+                  "baseline for pillars 2 to 5 are still pending the SME; all Basic / Intermediate content is draft.",
     )
     metadata = models.JSONField(default=dict, blank=True)
 
@@ -104,6 +143,17 @@ class ProgramTemplate(TimeStampedActiveModel):
 
     def __str__(self):
         return self.name
+
+    def requirements(self):
+        """baseline_requirements as {slug: {"protocols": [codes], "optional": bool}} (the old plain list
+        shape is still read)."""
+        out = {}
+        for slug, v in (self.baseline_requirements or {}).items():
+            if isinstance(v, dict):
+                out[slug] = {"protocols": list(v.get("protocols", [])), "optional": bool(v.get("optional"))}
+            else:
+                out[slug] = {"protocols": list(v), "optional": False}
+        return out
 
     @property
     def total_sessions(self):
@@ -150,6 +200,11 @@ class ProgramCycle(TimeStampedActiveModel):
     end_date = models.DateField(null=True, blank=True)
     focus_pillars = models.ManyToManyField("kpis.KPIDomain", related_name="focus_cycles", blank=True)
     plan_notes = models.TextField(blank=True)
+    # GROW model, used in goal setting (the SMART goals stay in AthleteGoal)
+    grow_goal = models.TextField("GROW: Goal", blank=True)
+    grow_reality = models.TextField("GROW: Reality", blank=True)
+    grow_options = models.TextField("GROW: Options", blank=True)
+    grow_way_forward = models.TextField("GROW: Way forward", blank=True)
     baseline_source = models.ForeignKey(
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="next_cycles",
         help_text="Previous cycle whose re-assessment is this cycle's baseline (empty for cycle 1).",
@@ -235,3 +290,136 @@ class AthleteGoal(TimeStampedActiveModel):
 
     def __str__(self):
         return f"{self.athlete} / {self.pillar} / {self.get_term_display()}: {self.specific[:40]}"
+
+
+# ── Interpretation (Elite): MTQ reports and the athlete summary ──────────────
+
+MAX_REPORT_BYTES = 10 * 1024 * 1024
+
+
+def validate_pdf(f):
+    """PDF only (extension and the %PDF- header), at most 10 MB."""
+    if f.size > MAX_REPORT_BYTES:
+        raise ValidationError("The report must be 10 MB or smaller.")
+    head = f.read(5)
+    f.seek(0)
+    if head != b"%PDF-":
+        raise ValidationError("Only PDF files are accepted.")
+
+
+def report_path(instance, filename):
+    import uuid
+
+    # Random name: the original name is kept in `original_name`, never used on disk.
+    return f"mtq_reports/{instance.cycle.program.athlete_id}/{instance.cycle_id}/{uuid.uuid4().hex}.pdf"
+
+
+class CycleReport(TimeStampedActiveModel):
+    """An MTQ report PDF for one cycle. Private: staff of the athlete's centre and superusers only, through
+    programs.views.download_report. Athletes never see these files."""
+
+    cycle = models.ForeignKey(ProgramCycle, on_delete=models.CASCADE, related_name="reports")
+    report_type = models.CharField(max_length=20, choices=ReportTypeChoices.choices)
+    file = models.FileField(
+        upload_to=report_path, storage=private_storage, max_length=255,
+        validators=[FileExtensionValidator(["pdf"]), validate_pdf],
+    )
+    original_name = models.CharField(max_length=255, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+
+    class Meta:
+        db_table = "program_cycle_report"
+        ordering = ["cycle", "report_type", "-created_at"]
+
+    @property
+    def athlete(self):
+        return self.cycle.program.athlete
+
+    def __str__(self):
+        return f"{self.get_report_type_display()} / {self.cycle}"
+
+
+class ReportDownloadLog(models.Model):
+    report = models.ForeignKey(CycleReport, on_delete=models.CASCADE, related_name="downloads")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    downloaded_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        db_table = "program_report_download_log"
+        ordering = ["-downloaded_at"]
+
+    def __str__(self):
+        return f"{self.user} downloaded {self.report} at {self.downloaded_at:%Y-%m-%d %H:%M}"
+
+
+class AthleteSummaryQuerySet(models.QuerySet):
+    def visible_to_athlete(self):
+        """The only rows an athlete may see: approved ones."""
+        return self.filter(status=SummaryStatusChoices.APPROVED, is_active=True)
+
+
+class AthleteSummary(TimeStampedActiveModel):
+    cycle = models.OneToOneField(ProgramCycle, on_delete=models.CASCADE, related_name="summary")
+    strengths = models.TextField(blank=True)
+    # Response cycle: thoughts -> emotions -> physical -> behaviour
+    response_thoughts = models.TextField(blank=True)
+    response_emotions = models.TextField(blank=True)
+    response_physical = models.TextField(blank=True)
+    response_behaviour = models.TextField(blank=True)
+    development_priorities = models.TextField(blank=True)
+    # Growth inhibitors: at most 3
+    growth_inhibitor_1 = models.CharField(max_length=255, blank=True)
+    growth_inhibitor_2 = models.CharField(max_length=255, blank=True)
+    growth_inhibitor_3 = models.CharField(max_length=255, blank=True)
+    # Action framework: Notice / Choose / Reinforce
+    action_notice = models.TextField("Notice", blank=True)
+    action_choose = models.TextField("Choose", blank=True)
+    action_reinforce = models.TextField("Reinforce", blank=True)
+    status = models.CharField(max_length=10, choices=SummaryStatusChoices.choices, default=SummaryStatusChoices.DRAFT,
+                              db_index=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    objects = AthleteSummaryQuerySet.as_manager()
+
+    class Meta:
+        db_table = "athlete_summary"
+        verbose_name_plural = "athlete summaries"
+
+    @property
+    def growth_inhibitors(self):
+        return [x for x in (self.growth_inhibitor_1, self.growth_inhibitor_2, self.growth_inhibitor_3) if x]
+
+    @property
+    def is_approved(self):
+        return self.status == SummaryStatusChoices.APPROVED
+
+    def __str__(self):
+        return f"Summary / {self.cycle} ({self.get_status_display()})"
+
+
+class CycleReview(TimeStampedActiveModel):
+    """Progress review at the end of a cycle. Re-testing alone is never the only evidence of progress."""
+
+    cycle = models.OneToOneField(ProgramCycle, on_delete=models.CASCADE, related_name="review")
+    coach_observations = models.TextField(blank=True)
+    sporting_application_notes = models.TextField(blank=True)
+    athlete_reflection = models.TextField(blank=True)
+    application_ratings_summary = models.TextField(
+        blank=True, help_text="Filled in automatically from the Application ratings later.")
+    decision = models.CharField(max_length=20, choices=ReviewDecisionChoices.choices)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "program_cycle_review"
+
+    def __str__(self):
+        return f"Review / {self.cycle}: {self.get_decision_display()}"

@@ -1,13 +1,17 @@
 """Stage rules for the AlphaMinds Method cycle. The ONLY place that moves a cycle between stages.
 
-    assessing -> goal_setting -> planning -> in_training -> reassessing -> completed
+    assessing -> [interpretation] -> goal_setting -> planning -> in_training -> reassessing -> completed
 
-    goal_setting  only when every protocol in the template's baseline_requirements has a completed assessment
-                  (however many visits that took; the number of visits is never fixed)
+    interpretation Elite only (other tiers skip it): only when the baseline is complete
+    goal_setting  only when every protocol of every non-optional pillar in the template's baseline_requirements
+                  has a completed assessment (however many visits that took; the number of visits is never
+                  fixed) AND, for Elite, the cycle's AthleteSummary is approved
     planning      only when the cycle has >= 1 active short-term and >= 1 active long-term goal
     in_training   only when the calendar has sessions (develop / apply)
-    completed     only when every required protocol has been re-assessed; this closes the cycle, creates the
-                  next one at goal_setting (this re-assessment is its baseline) and carries goals forward
+    completed     only when every required protocol has been re-assessed AND a CycleReview exists (re-testing
+                  alone is never the only evidence of progress); this closes the cycle, creates the next one
+                  (Elite: at interpretation, others: at goal_setting; this re-assessment is its baseline) and
+                  carries goals forward. A review decision of "complete the program" ends the program instead.
 
 A "completed assessment" is an AssessmentSession of the athlete with status completed or published, linked
 to a ProgramSession of the right cycle and phase. Cycle 1's baseline = its own `assess` visits. A later
@@ -23,8 +27,12 @@ from assessments.models import AssessmentSession
 from core.choices import AssessmentSessionStatusChoices
 from kpis.models import KPIDomain, KPIProtocol
 from programs.models import (
-    CYCLE_STAGE_ORDER,
+    CycleReview,
+    ProgramTierChoices,
+    ReviewDecisionChoices,
+    stage_order,
     AthleteGoal,
+    AthleteSummary,
     CycleStageChoices as Stage,
     GoalStatusChoices as GoalStatus,
     GoalTermChoices,
@@ -45,25 +53,26 @@ class StageError(ValidationError):
 
 def _checklist(program, visits):
     """Per pillar: which required protocols are done and which are still missing."""
-    required = program.template.baseline_requirements or {}
+    required = program.template.requirements()
     done_codes = set(
         AssessmentSession.objects.filter(
             athlete_id=program.athlete_id, is_active=True, status__in=DONE_STATUSES, program_session__in=visits,
         ).values_list("protocol__code", flat=True)
     )
-    names = dict(KPIProtocol.objects.filter(code__in=[c for codes in required.values() for c in codes])
+    names = dict(KPIProtocol.objects.filter(code__in=[c for r in required.values() for c in r["protocols"]])
                  .values_list("code", "name"))
     order = {d.slug: (d.display_order, d.name) for d in KPIDomain.objects.filter(slug__in=list(required))}
     pillars = []
     for slug in sorted(required, key=lambda s: order.get(s, (99, s))):
-        items = [{"code": c, "name": names.get(c, c)} for c in required[slug]]
+        items = [{"code": c, "name": names.get(c, c)} for c in required[slug]["protocols"]]
         done = [i for i in items if i["code"] in done_codes]
         missing = [i for i in items if i["code"] not in done_codes]
         pillars.append({
             "slug": slug, "name": order.get(slug, (0, slug))[1], "required": items,
-            "done": done, "missing": missing, "complete": not missing,
+            "done": done, "missing": missing, "complete": not missing, "optional": required[slug]["optional"],
         })
-    return {"complete": all(p["complete"] for p in pillars), "pillars": pillars}
+    # An optional pillar is still listed, but never blocks a stage.
+    return {"complete": all(p["complete"] for p in pillars if not p["optional"]), "pillars": pillars}
 
 
 def baseline_checklist(cycle):
@@ -82,7 +91,8 @@ def reassessment_checklist(cycle):
 
 
 def _missing_text(checklist):
-    parts = [f"{p['name']}: {', '.join(i['name'] for i in p['missing'])}" for p in checklist["pillars"] if p["missing"]]
+    parts = [f"{p['name']}: {', '.join(i['name'] for i in p['missing'])}"
+             for p in checklist["pillars"] if p["missing"] and not p["optional"]]
     return "; ".join(parts)
 
 
@@ -98,10 +108,26 @@ def active_goal_counts(cycle):
     return qs.filter(term=GoalTermChoices.SHORT).count(), qs.filter(term=GoalTermChoices.LONG).count()
 
 
+def is_elite(cycle):
+    return cycle.program.template.tier == ProgramTierChoices.ELITE
+
+
+def summary_approved(cycle):
+    return AthleteSummary.objects.filter(cycle=cycle, status="approved", is_active=True).exists()
+
+
+def has_review(cycle):
+    return CycleReview.objects.filter(cycle=cycle).exists()
+
+
+def order_for(cycle):
+    return stage_order(cycle.program.template.tier)
+
+
 def stage_problems(cycle, target):
     """Why `cycle` cannot move to `target` right now (empty list = allowed). Does not change anything."""
     problems = []
-    order = CYCLE_STAGE_ORDER
+    order = order_for(cycle)
     if target not in order:
         return [f"Unknown stage '{target}'."]
     cur, nxt = order.index(cycle.stage), order.index(target)
@@ -109,10 +135,12 @@ def stage_problems(cycle, target):
         return ["This cycle is already completed."]
     if nxt != cur + 1:
         return [f"A cycle moves one stage at a time: next is '{order[cur + 1]}'."]
-    if target == Stage.GOAL_SETTING:
+    if target in (Stage.INTERPRETATION, Stage.GOAL_SETTING):
         checklist = baseline_checklist(cycle)
         if not checklist["complete"]:
             problems.append("Baseline is not complete. Still missing: " + _missing_text(checklist) + ".")
+        if target == Stage.GOAL_SETTING and is_elite(cycle) and not summary_approved(cycle):
+            problems.append("The athlete summary must be written and approved before goal setting.")
     elif target == Stage.PLANNING:
         short, long_ = active_goal_counts(cycle)
         if not short:
@@ -126,6 +154,8 @@ def stage_problems(cycle, target):
         checklist = reassessment_checklist(cycle)
         if not checklist["complete"]:
             problems.append("Re-assessment is not complete. Still missing: " + _missing_text(checklist) + ".")
+        if not has_review(cycle):
+            problems.append("Add the cycle review (progress review) first: re-testing alone is not enough.")
     return problems
 
 
@@ -145,7 +175,7 @@ def start_first_cycle(program, start_date=None):
 def advance_stage(cycle):
     """Move the cycle to its next stage if the rules allow it, else raise StageError. Returns the cycle
     (for `completed`, use complete_cycle to also get the next cycle)."""
-    order = CYCLE_STAGE_ORDER
+    order = order_for(cycle)
     idx = order.index(cycle.stage)
     if idx == len(order) - 1:
         raise StageError("This cycle is already completed.")
@@ -165,7 +195,7 @@ def advance_stage(cycle):
 def complete_cycle(cycle):
     """Close the cycle (only when every required protocol was re-assessed) and open the next one at
     goal_setting, with this re-assessment as its baseline. Active and revised goals are carried over.
-    Returns the new cycle. Safe to call twice (returns the existing next cycle)."""
+    Returns the new cycle (None when the review decided to complete the program). Safe to call twice (returns the existing next cycle)."""
     existing = ProgramCycle.objects.filter(baseline_source=cycle).first()
     if cycle.stage == Stage.COMPLETED and existing:
         return existing
@@ -177,8 +207,14 @@ def complete_cycle(cycle):
     today = timezone.localdate()
     cycle.stage, cycle.end_date = Stage.COMPLETED, today
     cycle.save(update_fields=["stage", "end_date", "updated_at"])
+    if cycle.review.decision == ReviewDecisionChoices.COMPLETE:
+        program = cycle.program
+        program.status, program.end_date = "completed", today
+        program.save(update_fields=["status", "end_date", "updated_at"])
+        return None
     nxt = ProgramCycle.objects.create(
-        program=cycle.program, cycle_number=cycle.cycle_number + 1, stage=Stage.GOAL_SETTING,
+        program=cycle.program, cycle_number=cycle.cycle_number + 1,
+        stage=Stage.INTERPRETATION if is_elite(cycle) else Stage.GOAL_SETTING,
         start_date=today, baseline_source=cycle,
     )
     carry_goals(cycle, nxt)

@@ -164,6 +164,14 @@ class AssessmentMetricValue(TimeStampedActiveModel):
         if populated > 1 and self.value_data_type != ValueDataTypeChoices.JSON:
             raise ValidationError("Only one typed value field may be populated unless value_data_type is json.")
 
+        if self.numeric_value is not None and self.metric_definition_id:
+            low, high = self.metric_definition.min_value, self.metric_definition.max_value
+            if (low is not None and self.numeric_value < low) or (high is not None and self.numeric_value > high):
+                raise ValidationError(
+                    f"{self.metric_definition.name} must be between {low:g} and {high:g}."
+                    if low is not None and high is not None else "Value is outside the allowed range."
+                )
+
     def save(self, *args, **kwargs):
         if not self.value_data_type and self.metric_definition_id:
             self.value_data_type = self.metric_definition.value_data_type
