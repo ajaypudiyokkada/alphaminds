@@ -7,12 +7,55 @@ from django.utils import timezone
 from . import mtq_summary as ms, summary_import as si
 
 
+def link_to_cycle(summary):
+    """Link a summary to its athlete's current Elite cycle if there is one that has no summary yet. Returns the cycle or None.
+    A draft never needs this; approval does."""
+    from ..models import ProgramCycle, Program
+
+    if summary.cycle_id:
+        return summary.cycle
+    athlete = summary.athlete
+    if athlete is None:
+        return None
+    program = (Program.objects.filter(athlete=athlete, is_active=True, status__in=("draft", "active"),
+                                      template__tier="elite").order_by("-start_date", "-id").first())
+    cycle = program.current_cycle if program else None
+    if cycle is None or cycle.stage == "completed" or ProgramCycle.objects.filter(pk=cycle.pk, summary__isnull=False).exists():
+        return None
+    summary.cycle = cycle
+    summary.save(update_fields=["cycle", "updated_at"])
+    return cycle
+
+
+def ensure_summary(assessment):
+    """The summary of an MTQ assessment: reuse it or create the draft (generated from the scores). Needs no programme."""
+    from ..models import AthleteSummary
+
+    summary = AthleteSummary.objects.filter(mtq_assessment=assessment, is_active=True).order_by("-id").first()
+    created = summary is None
+    if created:
+        summary = AthleteSummary.objects.create(mtq_assessment=assessment)
+    link_to_cycle(summary)
+    if created or not summary.content:
+        ms.generate(summary)
+    return summary, created
+
+
+def programme_state(summary):
+    """(needs_programme, cycle). needs_programme is True when there is no Elite cycle to approve against."""
+    cycle = link_to_cycle(summary)
+    return cycle is None, cycle
+
+
 def approval_problems(summary):
     """Why this summary cannot be approved yet (empty list = it can)."""
     problems = []
     if not summary.content:
         problems.append("generate or import the summary first")
         return problems
+    needs_programme, cycle = programme_state(summary)
+    if needs_programme:
+        problems.append("start the Elite programme for this athlete first (the summary is approved within the programme)")
     name, licence = ms.assessor_details(summary)
     if not name:
         problems.append("set the MTQ assessment (its assessor is printed on the summary)")

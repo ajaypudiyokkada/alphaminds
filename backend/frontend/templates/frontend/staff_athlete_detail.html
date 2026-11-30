@@ -42,6 +42,71 @@
       </div>
     </div>
 
+    <div class="mt-6 grid gap-6 md:grid-cols-2">
+
+      <!-- MTQPlus card: the latest MTQ and the one next action -->
+      <section class="rounded-3xl border border-am-border bg-am-surface p-6" id="mtq" data-slot="mtq-card" aria-labelledby="mtq-h">
+        <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">MTQPlus</div>
+        <h2 id="mtq-h" class="mt-2 text-2xl font-semibold">Mental toughness</h2>
+        {% if mtq_card.assessment %}
+          <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <div><dt class="text-zinc-500">Assessed</dt><dd class="mt-1 text-zinc-100">{{ mtq_card.assessment.completed_on|date:"d M Y" }}</dd></div>
+            <div><dt class="text-zinc-500">Overall score</dt><dd class="mt-1 text-zinc-100">{{ mtq_card.overall }}/10</dd></div>
+            <div><dt class="text-zinc-500">Reports uploaded</dt><dd class="mt-1 text-zinc-100">{% for t in mtq_card.reports %}{{ t|capfirst }}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</dd></div>
+            <div><dt class="text-zinc-500">Summary</dt><dd class="mt-1 text-zinc-100">{% if mtq_card.summary %}{% if mtq_card.state == "approved" %}Approved{% else %}Draft{% endif %}{% else %}Not created yet{% endif %}</dd></div>
+          </dl>
+        {% else %}
+          <p class="mt-4 text-sm text-zinc-400">No MTQPlus assessment has been uploaded for this athlete yet.</p>
+        {% endif %}
+        <div class="mt-5 flex flex-wrap gap-3">
+          {% if mtq_card.primary.post %}
+            <form method="post" action="{{ mtq_card.primary.post }}">{% csrf_token %}<button type="submit" class="rounded-xl am-gradient-bg px-4 py-3 text-sm font-semibold text-white">{{ mtq_card.primary.label }}</button></form>
+          {% else %}
+            <a href="{{ mtq_card.primary.url }}" class="rounded-xl am-gradient-bg px-4 py-3 text-sm font-semibold text-white">{{ mtq_card.primary.label }}</a>
+          {% endif %}
+          {% for x in mtq_card.extra %}<a href="{{ x.url }}" class="rounded-xl border border-am-border px-4 py-3 text-sm text-zinc-200 hover:bg-am-alt">{{ x.label }}</a>{% endfor %}
+          {% if mtq_card.assessment %}<a href="{% url 'frontend:mtq_assessment' mtq_card.assessment.id %}" class="rounded-xl border border-am-border px-4 py-3 text-sm text-zinc-200 hover:bg-am-alt">Open assessment</a>{% endif %}
+        </div>
+      </section>
+
+      <!-- Programme card -->
+      <section class="rounded-3xl border border-am-border bg-am-surface p-6" id="programme" data-slot="programme-card" aria-labelledby="prog-h">
+        <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Programme</div>
+        <h2 id="prog-h" class="mt-2 text-2xl font-semibold">{% if programme_card %}{{ programme_card.tier }} programme{% else %}No programme yet{% endif %}</h2>
+        {% if programme_card %}
+          <div class="mt-2 text-sm text-zinc-400">
+            {% if programme_card.cycle %}Cycle {{ programme_card.cycle.cycle_number }} · {{ programme_card.cycle.get_stage_display }}{% endif %}
+            {% if programme_card.draft %}<span class="ml-2 rounded-full border border-amber-500/40 px-2 py-0.5 text-xs text-amber-300">draft content, pending SME</span>{% endif %}
+          </div>
+          {% for hint in programme_card.next %}<p class="mt-3 text-sm text-zinc-300">{{ hint }}</p>{% endfor %}
+          {% if programme_card.checklist %}
+            <div class="mt-4 text-sm font-semibold text-zinc-200">Baseline checklist</div>
+            <ul class="mt-2 space-y-3 text-sm">
+              {% for p in programme_card.checklist.pillars %}
+                <li>
+                  <div class="flex items-center justify-between"><span class="text-zinc-200">{{ p.name }}{% if p.optional %} <span class="text-xs text-zinc-500">(optional)</span>{% endif %}</span>
+                    <span class="{% if p.complete or not p.required %}text-emerald-300{% else %}text-amber-300{% endif %}">{{ p.done|length }}/{{ p.required|length }}</span></div>
+                  {% for m in p.missing %}<div class="mt-1 flex items-center justify-between gap-3 text-zinc-400"><span>{{ m.name }}</span><a href="{{ m.url }}" class="text-am-cyan hover:text-cyan-200">{{ m.action }}</a></div>{% endfor %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        {% else %}
+          <p class="mt-3 text-sm text-zinc-400">This athlete is not on a programme. Start one to begin cycle 1 (Assess).</p>
+          {% if start_tiers %}
+            <form method="post" action="{% url 'frontend:staff_start_programme' athlete.id %}" class="mt-4 grid gap-3 md:grid-cols-3">
+              {% csrf_token %}
+              <select name="tier" required aria-label="Programme tier" class="rounded-xl border border-am-border bg-am-alt px-3 py-2 text-sm text-[#e0e1ec]">
+                {% for value, label in start_tiers %}<option value="{{ value }}" {% if value == "elite" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+              <input type="date" name="start_date" value="{{ today }}" aria-label="Programme start date" class="rounded-xl border border-am-border bg-am-alt px-3 py-2 text-sm text-[#e0e1ec]">
+              <button type="submit" class="rounded-xl am-gradient-bg px-4 py-2 text-sm font-semibold text-white">Start programme</button>
+            </form>
+          {% else %}<p class="mt-3 text-sm text-amber-300">No programme tier is available to you yet.</p>{% endif %}
+        {% endif %}
+      </section>
+    </div>
+
     <div class="mt-6 grid gap-6 lg:grid-cols-3">
       <div class="rounded-3xl border border-am-border bg-am-surface p-6">
         <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Details</div>

@@ -104,6 +104,27 @@
           </div>
         </div>
 
+        <div class="rounded-2xl border border-am-border p-4" data-slot="programme-fields">
+          <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Programme</div>
+          <div class="mt-4 grid gap-4 md:grid-cols-3">
+            <div>
+              <label for="{{ form.programme_tier.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.programme_tier.label }}</label>
+              {{ form.programme_tier }}
+              {% if form.programme_tier.help_text %}<div class="mt-2 text-xs text-zinc-500">{{ form.programme_tier.help_text }}</div>{% endif %}
+              {% if form.programme_tier.errors %}<div class="mt-2 text-sm text-red-300">{{ form.programme_tier.errors }}</div>{% endif %}
+            </div>
+            <div>
+              <label for="{{ form.participation_format.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.participation_format.label }}</label>
+              {{ form.participation_format }}
+            </div>
+            <div>
+              <label for="{{ form.programme_start_date.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.programme_start_date.label }}</label>
+              {{ form.programme_start_date }}
+              {% if form.programme_start_date.errors %}<div class="mt-2 text-sm text-red-300">{{ form.programme_start_date.errors }}</div>{% endif %}
+            </div>
+          </div>
+        </div>
+
         <div>
           <label for="{{ form.notes.id_for_label }}" class="mb-2 block text-sm text-zinc-300">{{ form.notes.label }}</label>
           {{ form.notes }}

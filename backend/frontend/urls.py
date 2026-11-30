@@ -12,6 +12,7 @@ urlpatterns = [
     path("staff/coming-soon/<slug:slug>/", views.portal_coming_soon_view, name="portal_coming_soon"),
     path("staff/athletes/create/", views.staff_athlete_create_view, name="staff_athlete_create"),
     path("staff/athletes/<int:athlete_id>/", views.staff_athlete_detail_view, name="staff_athlete_detail"),
+    path("staff/athletes/<int:athlete_id>/programme/", views.staff_start_programme_view, name="staff_start_programme"),
     path("staff/athletes/<int:athlete_id>/edit/", views.staff_athlete_update_view, name="staff_athlete_update"),
     path("staff/athletes/<int:athlete_id>/delete/", views.staff_athlete_delete_view, name="staff_athlete_delete"),
 

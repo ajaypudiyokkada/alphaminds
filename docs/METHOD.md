@@ -218,6 +218,31 @@ and are what the PDF uses, so "Download PDF" always gives the A4 page. The toolb
   factor scoring 6 or more, or a factor in both lists is flagged. Approval needs the warnings acknowledged (a tick that only
   holds for the warnings as they stand).
 
+## 7e. One MTQPlus session, a summary that never dead-ends, programme enrolment
+
+* **One protocol, one session.** All 13 MTQ metrics live in ONE protocol, "MTQPlus" (`identity-purpose-mtq-assessment-mtqplus`),
+  so an MTQPlus assessment is one session with 13 values. They used to be spread over five per-C protocols (Overall, Control,
+  Commitment, Challenge, Confidence), which showed up as five sessions. The report import now writes one session. Migration
+  `kpis.0007` creates the protocol and moves the metrics (codes unchanged; the old protocols stay, inactive);
+  `assessments.0007` merges existing split sessions of the same athlete and day into one (values and change logs move, the
+  absorbed sessions stay inactive with a note, nothing is deleted). `seed_method` does both on a fresh server after `loaddata`.
+  `python manage.py list_mtq_sessions [--athlete name] [--all]` lists every athlete's MTQ sessions (run it before and after).
+* **The summary belongs to the MTQ assessment**, not to a cycle. Creating a draft needs no programme; it joins the athlete's
+  Elite cycle when there is one. **Approving** needs the MTQ assessment and an Elite programme at any stage; without one the editor offers "Start Elite
+  programme" inline. The gate is later: the cycle cannot move from Interpretation to goal setting until its summary is approved.
+  An MTQ session in an active cycle is linked to an assess (or reassess) visit so it ticks the
+  baseline checklist.
+* **Never a dead end.** Uploading the reports redirects straight to the summary draft. Uploading the same assessment again
+  (same date, same scores) reuses it and only adds missing reports. MTQ sessions do not get "Review & Publish": their flow is the
+  summary. The athlete page has an MTQPlus card with the one next action: upload, create summary, continue editing, view summary
+  and download PDF, add assessor/coaching report.
+* **Programme enrolment from the athlete workflow** (`programs/services/enrolment.py`): the create/edit athlete form has Programme
+  tier (None yet, Basic, Intermediate, Elite; draft templates are visible to superusers only), participation format and programme
+  start date; saving creates athlete, enrolment, Program and cycle 1 (assessing) in one transaction. An existing athlete without an
+  active programme gets "Start programme" on their page; with one they get a programme card (tier, cycle, stage, baseline
+  checklist with the next-action links). The tier of an active programme cannot be changed here (contact an admin). Centre staff
+  and superusers can start programmes; mentors cannot.
+
 ## 7d. Private data
 
 Real athlete reports and the SME's summaries are never committed. `docs/assessment/`, `backend/backup/` (with the samples in

@@ -11,14 +11,22 @@ import json
 from decimal import Decimal
 
 
+def _canon(value, key=None):
+    """Order of the protocol lists in a requirements dict does not matter (the admin editor re-orders them)."""
+    if isinstance(value, dict):
+        return {k: _canon(v, k) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        items = [_canon(v) for v in value]
+        return sorted(items) if key == "protocols" and all(isinstance(i, str) for i in items) else items
+    return value
+
+
 def norm(value):
     """A stable, comparable form (a Decimal read back from the database must equal the one the seed wrote)."""
     if isinstance(value, Decimal):
         return format(value.normalize(), "f")
-    if isinstance(value, (list, tuple)):
-        return json.dumps(list(value), default=str, sort_keys=True)
-    if isinstance(value, dict):
-        return json.dumps(value, default=str, sort_keys=True)
+    if isinstance(value, (list, tuple, dict)):
+        return json.dumps(_canon(value), default=str, sort_keys=True)
     return json.dumps(value, default=str)
 
 

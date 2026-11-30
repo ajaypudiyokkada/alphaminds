@@ -201,29 +201,38 @@ def _store_report(assessment, info, user):
 
 
 def _store_values(assessment):
-    """The 13 scores as ordinary assessment values (one completed session per MTQ protocol)."""
+    """The 13 scores as ordinary assessment values: ONE completed session on the single MTQPlus protocol."""
     from assessments.models import AssessmentMetricValue, AssessmentSession
-    from kpis.models import MetricDefinition
+    from kpis.models import KPIProtocol, MetricDefinition
+    from kpis.services.method_kpis import MTQPLUS_CODE
     from programs.services.mtq_summary import METRIC_CODES
 
+    protocol = KPIProtocol.objects.filter(code=MTQPLUS_CODE, is_active=True).first()
+    if protocol is None:
+        raise ReportError("The MTQPlus protocol is not set up on this server yet. Run `python manage.py seed_method` and retry.")
     enr = (assessment.athlete.enrollments.filter(is_active=True).select_related("center", "sport")
            .order_by("-start_date", "-id").first())
     if enr is None:
         raise ReportError("This athlete has no active enrolment (centre and sport), so the scores cannot be recorded.")
     when = timezone.make_aware(datetime.combine(assessment.completed_on, datetime.min.time().replace(hour=12)))
-    by_protocol = {}
+    first = assessment.reports.first()
+    s = AssessmentSession.objects.create(
+        athlete=assessment.athlete, enrollment=enr, center=enr.center, sport=enr.sport, protocol=protocol,
+        mtq_assessment=assessment, assessed_on=when, status="completed", source="import",
+        source_reference=first.sha256[:16] if first else "",
+    )
+    defs = {m.code: m for m in MetricDefinition.objects.filter(code__in=list(METRIC_CODES.values()))}
     for scale, code in METRIC_CODES.items():
-        m = MetricDefinition.objects.select_related("protocol").get(code=code)
-        by_protocol.setdefault(m.protocol_id, []).append((m, assessment.scores[scale]))
-    for pid, items in by_protocol.items():
-        s = AssessmentSession.objects.create(
-            athlete=assessment.athlete, enrollment=enr, center=enr.center, sport=enr.sport, protocol_id=pid,
-            mtq_assessment=assessment, assessed_on=when, status="completed", source="import",
-            source_reference=assessment.reports.first().sha256[:16] if assessment.reports.exists() else "",
-        )
-        for m, v in items:
-            AssessmentMetricValue.objects.create(
-                assessment_session=s, metric_definition=m, numeric_value=v, value_data_type="integer", units="STEN")
+        AssessmentMetricValue.objects.create(
+            assessment_session=s, metric_definition=defs[code], numeric_value=assessment.scores[scale],
+            value_data_type="integer", units="STEN")
+    # With a programme running, this assessment counts in its cycle (baseline checklist while assessing).
+    from programs.services import cycles, enrolment
+
+    program = enrolment.active_programme(assessment.athlete)
+    if program is not None and program.current_cycle is not None:
+        cycles.attach_session_to_cycle(s, program.current_cycle)
+    return s
 
 
 @transaction.atomic
@@ -239,8 +248,17 @@ def create_assessment(athlete, uploads, assessor, user=None, confirm_name=False)
     if not confirm_name and not name_matches(athlete, dev.candidate_name):
         raise ReportError(f"The reports are for '{dev.candidate_name}' but this athlete is '{athlete.full_name}'. "
                           "Tick the confirmation box if this really is the same person.")
-    if CycleReport.objects.filter(mtq_assessment__athlete=athlete, sha256=dev.sha256).exists():
-        raise ReportError("This Development report has already been imported for this athlete.")
+    # The same MTQ again (same completion date and exactly the same scores): reuse it, add only the reports it lacks.
+    for existing in athlete.mtq_assessments.filter(is_active=True, completed_on=dev.completed_on):
+        if existing.scores == dev.scores:
+            have = {r.report_type for r in existing.reports.filter(is_active=True)}
+            for i in infos:
+                if i.report_type not in have:
+                    _store_report(existing, i, user)
+                    have.add(i.report_type)
+                    existing.added_reports = getattr(existing, "added_reports", 0) + 1
+            existing.reused = True
+            return existing
     a = MTQAssessment.objects.create(athlete=athlete, completed_on=dev.completed_on, scores=dev.scores,
                                      created_by=user, **who)
     for i in infos:

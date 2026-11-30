@@ -519,8 +519,7 @@ def render_pdf(html):
 # ── 8. Generate / refresh the draft ──────────────────────────────────────────
 
 def _assessment_for(summary):
-    athlete = summary.cycle.program.athlete
-    return summary.mtq_assessment or athlete.mtq_assessments.filter(is_active=True).order_by("-completed_on", "-id").first()
+    return summary.mtq_assessment or summary.athlete.mtq_assessments.filter(is_active=True).order_by("-completed_on", "-id").first()
 
 
 def generate(summary):
@@ -528,7 +527,7 @@ def generate(summary):
     latest). Scores always come from the AQR reports."""
     if summary.is_approved:
         raise ValueError("An approved summary is not regenerated. Set it back to draft first.")
-    athlete = summary.cycle.program.athlete
+    athlete = summary.athlete
     a = _assessment_for(summary)
     if a is not None:
         from datetime import datetime as _dt

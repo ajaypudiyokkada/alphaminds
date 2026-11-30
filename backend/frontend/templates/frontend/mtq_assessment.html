@@ -54,7 +54,7 @@
     <div class="rounded-3xl border border-am-border bg-am-surface p-6">
       <div class="text-xs uppercase tracking-[0.18em] text-am-cyan">Summaries</div>
       <ul class="mt-4 space-y-2 text-sm">
-        {% for s in summaries %}<li><a class="text-am-cyan" href="{% url 'summary_view' s.id %}">Preview</a> · {{ s.get_status_display }} · cycle {{ s.cycle.cycle_number }} · <a class="text-am-cyan" href="{% url 'frontend:summary_edit' s.id %}">Edit</a></li>{% endfor %}
+        {% for s in summaries %}<li><a class="text-am-cyan" href="{% url 'summary_view' s.id %}">Preview</a> · {{ s.get_status_display }}{% if s.cycle %} · cycle {{ s.cycle.cycle_number }}{% endif %} · <a class="text-am-cyan" href="{% url 'frontend:summary_edit' s.id %}">Edit</a></li>{% endfor %}
       </ul>
     </div>
     {% endif %}

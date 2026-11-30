@@ -366,9 +366,36 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
             "phone": forms.TextInput(attrs={"type": "tel", "autocomplete": "tel"}),
         }
 
-    def __init__(self, *args, center=None, sport_queryset=None, **kwargs):
+    # Programme enrolment, from the athlete workflow (see programs.services.enrolment)
+    programme_tier = forms.ChoiceField(required=False, label="Programme tier")
+    participation_format = forms.ChoiceField(label="Participation format", initial="conventional")
+    programme_start_date = forms.DateField(
+        required=False, label="Programme start date", initial=timezone.now().date,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
+
+    def __init__(self, *args, center=None, sport_queryset=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        from athletes.models import ParticipationFormat
+        from programs.services import enrolment as programmes
+
         self.center = center
+        self.user = user
+        self.fields["participation_format"].choices = ParticipationFormat.choices
+        self.active_programme = programmes.active_programme(self.instance) if self.instance.pk else None
+        tiers = programmes.available_tiers(user)
+        self.fields["programme_tier"].choices = [("", "None yet")] + tiers
+        if self.active_programme is not None:  # the tier of an active programme cannot be changed here
+            t = self.active_programme.template.tier
+            self.fields["programme_tier"].choices = [(t, programmes.TIER_LABELS[t])]
+            self.fields["programme_tier"].initial = t
+            self.fields["programme_tier"].disabled = True
+            self.fields["programme_tier"].help_text = "Contact an admin to change the tier of an active programme."
+            self.fields["programme_start_date"].disabled = True
+            self.initial["programme_start_date"] = self.active_programme.start_date
+        else:
+            self.fields["programme_tier"].help_text = ("Optional. Creates the programme and its first cycle (Assess) when you save."
+                                                       if tiers else "No programme is available to you yet.")
         self.fields["sport"].queryset = sport_queryset or Sport.objects.all()
         if center is None:
             # a superuser has no fixed centre, so must choose which centre the athlete belongs to
@@ -378,7 +405,18 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
             if current is not None:
                 self.initial.setdefault("sport", current.sport_id)
                 self.initial.setdefault("start_date", current.start_date)
+                self.initial.setdefault("participation_format", current.participation_format)
         self.apply_tailwind_classes()
+
+    def clean(self):
+        data = super().clean()
+        tier = data.get("programme_tier")
+        if tier and self.active_programme is None:
+            from programs.services import enrolment as programmes
+
+            if tier not in dict(programmes.available_tiers(self.user)):
+                self.add_error("programme_tier", "That programme tier is not available to you.")
+        return data
 
     def _current_enrollment(self):
         qs = AthleteEnrollment.objects.filter(athlete=self.instance, is_active=True)
@@ -387,43 +425,38 @@ class StaffAthleteCreateForm(TailwindFormMixin, forms.ModelForm):
         return qs.select_related("sport").order_by("-start_date", "-id").first()
 
     def save(self, commit=True):
+        from programs.services import enrolment as programmes
+
         with transaction.atomic():
-            is_new = self.instance.pk is None
             athlete = super().save(commit=True)
 
             sport = self.cleaned_data["sport"]
             start_date = self.cleaned_data["start_date"]
             center = self.center or self.cleaned_data["center"]
+            fmt = self.cleaned_data.get("participation_format") or "conventional"
 
-            if not is_new:
-                # Editing: only add an enrolment when the sport or centre actually changed and there is
-                # no active enrolment for that combination yet. Saving unchanged details creates nothing.
-                already = AthleteEnrollment.objects.filter(
-                    athlete=athlete, center=center, sport=sport, is_active=True
-                ).exists()
-                if already:
-                    return athlete
+            enrollment = AthleteEnrollment.objects.filter(
+                athlete=athlete, center=center, sport=sport, is_active=True
+            ).order_by("-start_date", "-id").first()
+            if enrollment is None:
+                # New athlete, or the sport or centre really changed: add the enrolment. Saving unchanged details adds none.
+                AthleteSport.objects.get_or_create(
+                    athlete=athlete, sport=sport, start_date=start_date, defaults={"is_primary": True},
+                )
+                AthleteCenter.objects.get_or_create(
+                    athlete=athlete, center=center, start_date=start_date, defaults={"is_primary": True},
+                )
+                enrollment, _ = AthleteEnrollment.objects.get_or_create(
+                    athlete=athlete, center=center, sport=sport, start_date=start_date,
+                    defaults={"status": "active", "participation_format": fmt},
+                )
+            if enrollment.participation_format != fmt:
+                enrollment.participation_format = fmt
+                enrollment.save(update_fields=["participation_format", "updated_at"])
 
-            AthleteSport.objects.get_or_create(
-                athlete=athlete,
-                sport=sport,
-                start_date=start_date,
-                defaults={"is_primary": True},
-            )
-
-            AthleteCenter.objects.get_or_create(
-                athlete=athlete,
-                center=center,
-                start_date=start_date,
-                defaults={"is_primary": True},
-            )
-
-            AthleteEnrollment.objects.get_or_create(
-                athlete=athlete,
-                center=center,
-                sport=sport,
-                start_date=start_date,
-                defaults={"status": "active"},
-            )
-
+            # Athlete + enrolment + Program + cycle 1 (assessing) in this one transaction.
+            tier = self.cleaned_data.get("programme_tier")
+            if tier and programmes.active_programme(athlete) is None:
+                programmes.start_programme(
+                    athlete, enrollment, tier, self.cleaned_data.get("programme_start_date") or start_date, self.user)
             return athlete

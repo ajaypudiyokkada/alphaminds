@@ -427,7 +427,7 @@ class AthleteSummaryAdmin(admin.ModelAdmin):
     (/staff/summaries/<id>/); this page does the same for superusers when the portal is not available."""
 
     form = AthleteSummaryAdminForm
-    list_display = ("cycle", "status", "source", "mtq_assessment", "approved_by", "approved_at", "preview_links")
+    list_display = ("__str__", "cycle", "status", "source", "mtq_assessment", "approved_by", "approved_at", "preview_links")
     list_filter = ("status", "source")
     autocomplete_fields = ("cycle",)
     readonly_fields = ("scores", "source", "preview_links", "consistency_view", "reference_view", "approved_by",
@@ -454,7 +454,18 @@ class AthleteSummaryAdmin(admin.ModelAdmin):
     )
 
     def get_queryset(self, request):
-        return _scoped_to_centre(request, super().get_queryset(request), "cycle__program__athlete")
+        qs = super().get_queryset(request)
+        if request.user.is_superuser:
+            return qs
+        from django.db.models import Q
+
+        from athletes.models import Athlete
+
+        profile = getattr(request.user, "staff_profile", None)
+        if profile is None:
+            return qs.none()
+        ids = Athlete.objects.filter(enrollments__center=profile.center, enrollments__is_active=True).values("pk")
+        return qs.filter(Q(cycle__program__athlete__in=ids) | Q(mtq_assessment__athlete__in=ids)).distinct()
 
     @admin.display(description="Preview")
     def preview_links(self, obj):

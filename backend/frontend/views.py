@@ -449,7 +449,7 @@ def athlete_home_view(request):
     from programs.models import AthleteSummary
 
     mtq_summaries = [
-        s for s in AthleteSummary.objects.visible_to_athlete().filter(cycle__program__athlete=athlete)
+        s for s in AthleteSummary.objects.visible_to_athlete().for_athlete(athlete)
         .select_related("cycle", "mtq_assessment").order_by("-approved_at", "-id") if s.content
     ]
     for s in mtq_summaries:  # the athlete may download their own Development report (and only that one)
@@ -500,11 +500,11 @@ def staff_home_view(request):
 
         # completed, but no metric values captured yet
         "awaiting_capture_sessions": sessions.filter(
-            status=AssessmentSessionStatusChoices.COMPLETED, metric_count=0
+            status=AssessmentSessionStatusChoices.COMPLETED, metric_count=0, mtq_assessment__isnull=True
         ).count(),
         # completed with metrics captured, waiting to be reviewed and published
         "ready_to_publish_sessions": sessions.filter(
-            status=AssessmentSessionStatusChoices.COMPLETED, metric_count__gt=0
+            status=AssessmentSessionStatusChoices.COMPLETED, metric_count__gt=0, mtq_assessment__isnull=True
         ).count(),
 
         "published_sessions": sessions.filter(
@@ -528,12 +528,12 @@ def staff_home_view(request):
         ).order_by("assessed_on"),
 
         "ready_to_capture": sessions.filter(
-            status=AssessmentSessionStatusChoices.COMPLETED,
+            status=AssessmentSessionStatusChoices.COMPLETED, mtq_assessment__isnull=True,
         ).order_by("-assessed_on"),
 
         "ready_to_publish": sessions.filter(
             status=AssessmentSessionStatusChoices.COMPLETED,
-            metric_values__is_active=True,
+            metric_values__is_active=True, mtq_assessment__isnull=True,
         ).exclude(
             status=AssessmentSessionStatusChoices.PUBLISHED,
         ).distinct().order_by("-assessed_on"),
@@ -931,6 +931,7 @@ def staff_athlete_create_view(request):
         request.POST or None,
         center=center,
         sport_queryset=Sport.objects.all(),
+        user=request.user,
     )
 
     if request.method == "POST" and form.is_valid():
@@ -963,7 +964,92 @@ def staff_athlete_detail_view(request, athlete_id):
         "athlete": athlete,
         "sessions": sessions,
         "now": timezone.now(),
+        "mtq_card": _mtq_card(athlete),
+        "programme_card": _programme_card(athlete, request.user),
+        "start_tiers": _start_tiers(athlete, request.user),
+        "today": timezone.localdate().isoformat(),
     })
+
+
+def _mtq_card(athlete):
+    """The athlete page's MTQPlus card: the latest MTQ and the one next action for its state."""
+    from programs.models import AthleteSummary
+
+    a = athlete.mtq_assessments.filter(is_active=True).order_by("-completed_on", "-id").first()
+    upload = reverse("frontend:mtq_upload") + f"?athlete={athlete.pk}"
+    if a is None:
+        return {"assessment": None, "state": "none", "primary": {"label": "Upload MTQPlus reports", "url": upload}}
+    summary = AthleteSummary.objects.filter(mtq_assessment=a, is_active=True).order_by("-id").first()
+    have = {r.report_type for r in a.reports.filter(is_active=True)}
+    card = {"assessment": a, "overall": a.scores.get("overall"), "reports": sorted(have), "summary": summary,
+            "missing_reports": [t for t in ("assessor", "coaching") if t not in have], "extra": []}
+    page = reverse("frontend:mtq_assessment", args=[a.pk])
+    if summary is None:
+        card["state"] = "no_summary"
+        card["primary"] = {"label": "Create summary", "post": reverse("frontend:mtq_assessment_summary", args=[a.pk])}
+    elif summary.is_approved:
+        card["state"] = "approved"
+        card["primary"] = {"label": "View summary", "url": reverse("summary_view", args=[summary.pk])}
+        card["extra"].append({"label": "Download PDF", "url": reverse("summary_pdf", args=[summary.pk])})
+    else:
+        card["state"] = "draft"
+        card["primary"] = {"label": "Continue editing", "url": reverse("frontend:summary_edit", args=[summary.pk])}
+    if card["missing_reports"]:
+        card["extra"].append({"label": "Add " + " / ".join(card["missing_reports"]) + " report", "url": page + "#add-reports"})
+    return card
+
+
+def _programme_card(athlete, user):
+    from programs.services import enrolment
+
+    return enrolment.programme_card(athlete, user, {
+        "mtq_upload": reverse("frontend:mtq_upload") + f"?athlete={athlete.pk}",
+        "book": reverse("frontend:assessment_create") + f"?athlete={athlete.pk}",
+    })
+
+
+def _start_tiers(athlete, user):
+    from programs.services import enrolment
+
+    return enrolment.available_tiers(user) if enrolment.active_programme(athlete) is None else []
+
+
+@login_required
+@staff_view_required
+def staff_start_programme_view(request, athlete_id):
+    """Start a programme (Program + cycle 1) for an existing athlete. Staff of the athlete's centre and superusers only:
+    mentors are not staff, so the decorator turns them away."""
+    from datetime import date
+
+    from programs.services import enrolment
+
+    athlete = get_object_or_404(_staff_athlete_qs(request.user), pk=athlete_id)
+    back = request.POST.get("next") or ""
+    target = back if back.startswith("/") and not back.startswith("//") else reverse("frontend:staff_athlete_detail", args=[athlete.pk])
+    if request.method != "POST":
+        return redirect(target)
+    try:
+        start = date.fromisoformat(request.POST.get("start_date") or "") if request.POST.get("start_date") else timezone.localdate()
+    except ValueError:
+        messages.error(request, "That start date is not valid.")
+        return redirect(target)
+    enr = athlete.enrollments.filter(is_active=True)
+    if not request.user.is_superuser:
+        enr = enr.filter(center=_get_staff_center(request.user))
+    enr = enr.order_by("-start_date", "-id").first()
+    if enr is None:
+        messages.error(request, "This athlete has no active enrolment (centre and sport) yet. Edit the athlete first.")
+        return redirect(target)
+    fmt = request.POST.get("participation_format")
+    if fmt in ("conventional", "walk_in", "travelling") and fmt != enr.participation_format:
+        enr.participation_format = fmt
+        enr.save(update_fields=["participation_format", "updated_at"])
+    try:
+        program = enrolment.start_programme(athlete, enr, request.POST.get("tier") or "", start, request.user)
+        messages.success(request, f"{enrolment.TIER_LABELS[program.template.tier]} programme started. Cycle 1 is at Assess.")
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    return redirect(target)
 
 @login_required
 @staff_view_required
@@ -975,6 +1061,7 @@ def staff_athlete_update_view(request, athlete_id):
         instance=athlete,
         center=_form_center(request.user, athlete),
         sport_queryset=None,
+        user=request.user,
     )
 
     if request.method == "POST" and form.is_valid():
@@ -1083,6 +1170,10 @@ def assessment_results_view(request, session_id):
 @staff_view_required
 def assessment_publish_view(request, session_id):
     session = get_object_or_404(_staff_session_qs(request.user), pk=session_id)
+
+    if session.mtq_assessment_id:  # an MTQPlus assessment is not published like a test: its flow is the summary
+        messages.info(request, "MTQPlus assessments are completed through the summary: open it here.")
+        return redirect("frontend:mtq_assessment", assessment_id=session.mtq_assessment_id)
 
     if session.status != AssessmentSessionStatusChoices.COMPLETED:
         messages.error(request, "Only completed assessments can be reviewed and published.")
@@ -1251,8 +1342,22 @@ def mtq_upload_view(request):
                 a = mtq_reports.create_assessment(
                     athlete, request.FILES.getlist("reports"), _assessor_from_post(request), user=request.user,
                     confirm_name=bool(request.POST.get("confirm_name")))
+                if getattr(a, "reused", False):
+                    n = getattr(a, "added_reports", 0)
+                    messages.info(request, "This MTQPlus assessment was already uploaded (same date, same scores), so it was reused, "
+                                  "not duplicated." + (f" Added {n} new report(s)." if n else " You can add the missing reports below."))
+                    return redirect("frontend:mtq_assessment", assessment_id=a.pk)
                 messages.success(request, "MTQPlus reports imported and the 13 scores recorded.")
-                return redirect("frontend:mtq_assessment", assessment_id=a.pk)
+                from programs.services import summary_workflow
+
+                try:
+                    summary, _ = summary_workflow.ensure_summary(a)
+                except Exception:  # never a dead end: the assessment is saved, the summary can be created from its page
+                    logger.exception("MTQ summary draft could not be generated after the upload")
+                    messages.warning(request, "The scores are saved, but the summary draft could not be generated. Use 'Create the summary'.")
+                    return redirect("frontend:mtq_assessment", assessment_id=a.pk)
+                messages.success(request, "Summary draft created from the scores. Review it, then approve.")
+                return redirect("frontend:summary_edit", summary_id=summary.pk)
             except mtq_reports.ReportError as exc:
                 errors = exc.messages
     return render(request, "frontend/mtq_upload.html", {
@@ -1304,25 +1409,14 @@ def mtq_add_reports_view(request, assessment_id):
 @login_required
 @staff_view_required
 def mtq_create_summary_view(request, assessment_id):
-    """Create (or reuse) the summary draft of the athlete's current cycle from this assessment, then open the editor."""
-    from programs.models import AthleteSummary, Program
-    from programs.services import mtq_summary
+    """Create (or reuse) the summary draft of this MTQ assessment, then open the editor. Needs no programme."""
+    from programs.services import summary_workflow
 
     a = _assessment_or_404(request, assessment_id)
     if request.method != "POST":
         return redirect("frontend:mtq_assessment", assessment_id=a.pk)
-    program = Program.objects.filter(athlete=a.athlete, is_active=True).order_by("-start_date", "-id").first()
-    cycle = program.current_cycle if program else None
-    if cycle is None:
-        messages.error(request, "This athlete has no Elite programme cycle yet. Start one first, then create the summary.")
-        return redirect("frontend:mtq_assessment", assessment_id=a.pk)
-    summary, _ = AthleteSummary.objects.get_or_create(cycle=cycle)
-    if summary.is_approved:
-        messages.error(request, "The summary of this cycle is already approved.")
-        return redirect("frontend:mtq_assessment", assessment_id=a.pk)
-    summary.mtq_assessment = a
-    mtq_summary.generate(summary)
-    messages.success(request, "Draft generated from the scores. Edit it, then approve.")
+    summary, created = summary_workflow.ensure_summary(a)
+    messages.success(request, "Draft generated from the scores. Edit it, then approve." if created else "Opening the existing summary.")
     return redirect("frontend:summary_edit", summary_id=summary.pk)
 
 
@@ -1372,9 +1466,9 @@ def summary_edit_view(request, summary_id):
     from programs.services import mtq_summary, summary_import, summary_workflow
     from programs.views import can_access_athlete
 
-    summary = get_object_or_404(AthleteSummary.objects.select_related("cycle__program__athlete", "mtq_assessment"),
+    summary = get_object_or_404(AthleteSummary.objects.select_related("cycle__program__athlete", "mtq_assessment__athlete"),
                                 pk=summary_id, is_active=True)
-    athlete = summary.cycle.program.athlete
+    athlete = summary.athlete
     profile = getattr(request.user, "staff_profile", None)
     is_staff_user = request.user.is_superuser or (profile is not None and profile.is_active)
     if athlete.user_id == request.user.pk or not can_access_athlete(request.user, athlete.pk):
@@ -1448,5 +1542,6 @@ def summary_edit_view(request, summary_id):
         "acknowledged": bool(warnings) and summary.warnings_ack_hash == summary_import.warnings_hash(warnings),
         "unlinked": summary_import.unlinked_items(summary), "problems": summary_workflow.approval_problems(summary),
         "assessor_name": a_name, "assessor_licence": a_licence,
+        "needs_programme": summary_workflow.programme_state(summary)[0], "today": timezone.localdate().isoformat(),
         "reference_is_image": (summary.reference_name or "").lower().endswith((".png", ".jpg", ".jpeg")),
     })

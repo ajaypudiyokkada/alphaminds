@@ -1,5 +1,10 @@
 {# One correct next action per session status. Needs: session (annotated with metric_count), now. Optional: show_publish_hint #}
-{% if session.status == "booked" %}
+{% if session.mtq_assessment_id %}
+  <a href="{% url 'frontend:mtq_assessment' session.mtq_assessment_id %}"
+     class="rounded-lg border border-am-cyan/40 px-3 py-2 text-sm font-medium text-am-cyan hover:bg-am-alt">
+    Open MTQPlus
+  </a>
+{% elif session.status == "booked" %}
   {% if session.assessed_on > now %}
     <span class="cursor-not-allowed rounded-lg border border-am-border px-3 py-2 text-sm font-medium text-zinc-500"
           aria-disabled="true"
