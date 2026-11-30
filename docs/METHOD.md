@@ -228,9 +228,9 @@ and are what the PDF uses, so "Download PDF" always gives the A4 page. The toolb
   absorbed sessions stay inactive with a note, nothing is deleted). `seed_method` does both on a fresh server after `loaddata`.
   `python manage.py list_mtq_sessions [--athlete name] [--all]` lists every athlete's MTQ sessions (run it before and after).
 * **The summary belongs to the MTQ assessment**, not to a cycle. Creating a draft needs no programme; it joins the athlete's
-  Elite cycle when there is one. **Approving** needs an Elite cycle at Interpretation or later (an upload is fine while the cycle
-  is Assess); without one the editor offers "Start Elite programme" inline, and while the cycle is still at Assess it says the
-  baseline must be finished first. An MTQ session in an active cycle is linked to an assess (or reassess) visit so it ticks the
+  Elite cycle when there is one. **Approving** needs the MTQ assessment and an Elite programme at any stage; without one the editor offers "Start Elite
+  programme" inline. The gate is later: the cycle cannot move from Interpretation to goal setting until its summary is approved.
+  An MTQ session in an active cycle is linked to an assess (or reassess) visit so it ticks the
   baseline checklist.
 * **Never a dead end.** Uploading the reports redirects straight to the summary draft. Uploading the same assessment again
   (same date, same scores) reuses it and only adds missing reports. MTQ sessions do not get "Review & Publish": their flow is the

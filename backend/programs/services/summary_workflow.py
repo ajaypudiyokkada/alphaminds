@@ -55,10 +55,7 @@ def approval_problems(summary):
         return problems
     needs_programme, cycle = programme_state(summary)
     if needs_programme:
-        problems.append("start the Elite programme for this athlete first (the summary is approved as part of its Interpretation step)")
-    elif cycle.stage == "assessing":
-        problems.append("the baseline is not complete yet: finish the other baseline assessments, the cycle then moves to "
-                        "Interpretation and the summary can be approved")
+        problems.append("start the Elite programme for this athlete first (the summary is approved within the programme)")
     name, licence = ms.assessor_details(summary)
     if not name:
         problems.append("set the MTQ assessment (its assessor is printed on the summary)")
